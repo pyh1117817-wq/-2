@@ -9,8 +9,10 @@
 
 # WebView JS 브리지에서 리플렉션으로 접근하는 Capacitor 플러그인/어노테이션
 -keep @com.getcapacitor.annotation.CapacitorPlugin public class * { *; }
--keep @com.getcapacitor.PluginMethod public <methods>;
--keepclassmembers class * extends com.getcapacitor.Plugin { *; }
+-keepclassmembers class * extends com.getcapacitor.Plugin {
+    @com.getcapacitor.PluginMethod <methods>;
+    *;
+}
 
 # 스택트레이스 가독성 (Play Console 비정상 종료 보고용)
 -keepattributes SourceFile,LineNumberTable
