@@ -1,0 +1,27 @@
+# Node
+node_modules/
+npm-debug.log*
+.DS_Store
+*.log
+
+# 빌드 산출물
+*.aab
+*.apk
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/captures/
+android/.idea/
+
+# 서명 키스토어 (절대 커밋 금지)
+android/keystore/
+*.jks
+*.keystore
+
+# Capacitor 가 cap sync 때마다 생성하는 파일
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/capacitor-cordova-android-plugins/
+android/app/src/main/res/xml/config.xml

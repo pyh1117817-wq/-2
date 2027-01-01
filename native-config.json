@@ -1,0 +1,16 @@
+{
+  "_readme": "AdMob 앱 ID/광고 단위 ID를 실제 값으로 바꾸는 곳은 이 파일 한 곳입니다. 수정 후 `node scripts/apply-config.mjs` 를 실행하면 www/native-config.json 과 android/app/src/main/res/values/strings.xml(admob_app_id)에 함께 반영됩니다. GitHub Actions 에서는 저장소 변수(ADMOB_APP_ID, ADMOB_INTERSTITIAL_ID, ADMOB_REWARDED_ID, ADMOB_TEST_MODE)가 있으면 이 값보다 우선합니다.",
+  "admob": {
+    "testMode": true,
+    "appId": "ca-app-pub-3940256099942544~3347511713",
+    "interstitialId": "ca-app-pub-3940256099942544/1033173712",
+    "rewardedId": "ca-app-pub-3940256099942544/5224354917"
+  },
+  "ads": {
+    "interstitialEveryN": 2,
+    "preloadOnStart": true
+  },
+  "billing": {
+    "enabled": true
+  }
+}

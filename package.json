@@ -1,0 +1,29 @@
+{
+  "name": "tapgol-janggi-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "탑골 장기왕 : 진짜 장기의 시작 — Android(Capacitor 9) + AdMob + Google Play Billing + GitHub Actions .aab 빌드 프로젝트",
+  "scripts": {
+    "prepare:www": "node scripts/prepare-www.mjs",
+    "apply:config": "node scripts/apply-config.mjs",
+    "verify": "node scripts/verify.mjs && node scripts/smoke-bridge.mjs",
+    "smoke": "node scripts/smoke-bridge.mjs",
+    "sync": "node scripts/apply-config.mjs && node scripts/cap.mjs sync android",
+    "copy": "node scripts/cap.mjs copy android",
+    "open": "node scripts/cap.mjs open android",
+    "build:aab": "cd android && ./gradlew bundleRelease",
+    "build:apk": "cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "9.1.2",
+    "@capacitor/android": "9.2.1",
+    "@capacitor/core": "9.2.1",
+    "@capgo/native-purchases": "9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}

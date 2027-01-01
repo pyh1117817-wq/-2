@@ -1,0 +1,15 @@
+{
+  "admob": {
+    "testMode": true,
+    "appId": "ca-app-pub-3940256099942544~3347511713",
+    "interstitialId": "ca-app-pub-3940256099942544/1033173712",
+    "rewardedId": "ca-app-pub-3940256099942544/5224354917"
+  },
+  "ads": {
+    "interstitialEveryN": 2,
+    "preloadOnStart": true
+  },
+  "billing": {
+    "enabled": true
+  }
+}

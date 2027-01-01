@@ -1,0 +1,11 @@
+{
+  "appId": "com.aiinvestment.tapgoljanggi",
+  "appName": "탑골 장기왕 : 진짜 장기의 시작",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

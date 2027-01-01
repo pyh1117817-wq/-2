@@ -1,0 +1,137 @@
+name: "Build Android AAB · 탑골 장기왕 (com.aiinvestment.tapgoljanggi)"
+
+# main 브랜치에 푸시하거나, Actions 탭에서 수동 실행(workflow_dispatch)하면
+# 서명(시크릿 4개가 있을 때) 또는 unsigned release .aab 를 만들어 Artifact 로 올립니다.
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Gradle 빌드 태스크'
+        required: true
+        default: 'bundleRelease'
+        type: choice
+        options:
+          - bundleRelease
+          - assembleRelease
+          - assembleDebug
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-aab-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-aab:
+    name: Build .aab (JDK 21 · Android SDK 37)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Android SDK (platform 37.0 + build-tools 37.0.0)
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+
+      - name: Install npm dependencies (package-lock.json 기준)
+        run: npm ci --no-audit --no-fund
+
+      - name: Static verify (JS syntax · JSON · config · product IDs · bridge smoke)
+        run: npm run verify
+
+      - name: Apply native config (AdMob IDs — 저장소 Variable 이 있으면 파일 값보다 우선)
+        env:
+          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
+          ADMOB_INTERSTITIAL_ID: ${{ vars.ADMOB_INTERSTITIAL_ID }}
+          ADMOB_REWARDED_ID: ${{ vars.ADMOB_REWARDED_ID }}
+          ADMOB_TEST_MODE: ${{ vars.ADMOB_TEST_MODE }}
+        run: node scripts/apply-config.mjs
+
+      - name: Sync Capacitor Android project
+        run: node scripts/cap.mjs sync android
+
+      - name: Prepare signing keystore (Secret ANDROID_KEYSTORE_BASE64 이 있을 때만)
+        id: keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            mkdir -p android/keystore
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/keystore/release.jks
+            echo "keystore_path=$GITHUB_WORKSPACE/android/keystore/release.jks" >> "$GITHUB_OUTPUT"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "🔐 keystore 시크릿 감지 → 서명 release .aab 로 빌드합니다."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "⚠️ ANDROID_KEYSTORE_BASE64 시크릿 없음 → unsigned release .aab 로 빌드합니다."
+          fi
+
+      - name: Build Android bundle (.aab)
+        working-directory: android
+        env:
+          KEYSTORE_FILE: ${{ steps.keystore.outputs.keystore_path }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          APP_VERSION_CODE: ${{ vars.APP_VERSION_CODE }}
+          APP_VERSION_NAME: ${{ vars.APP_VERSION_NAME }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace "${{ github.event.inputs.build_type || 'bundleRelease' }}"
+
+      - name: Locate built artifact
+        id: artifact
+        run: |
+          TASK="${{ github.event.inputs.build_type || 'bundleRelease' }}"
+          if [ "$TASK" = "bundleRelease" ]; then DIR="android/app/build/outputs/bundle/release"; EXT="aab"; else DIR="android/app/build/outputs/apk/release"; EXT="apk"; fi
+          FILE=$(find "$DIR" -maxdepth 1 -type f -name "*.$EXT" 2>/dev/null | sort | head -n 1)
+          if [ -z "$FILE" ]; then
+            echo "::error::빌드 산출물을 찾지 못했습니다 ($DIR/*.$EXT)"
+            find android/app/build/outputs -type f 2>/dev/null || true
+            exit 1
+          fi
+          echo "path=$FILE" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$FILE")" >> "$GITHUB_OUTPUT"
+          ls -lh "$FILE"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: tapgol-janggi-android-${{ github.run_number }}-${{ steps.keystore.outputs.signed == 'true' && 'signed' || 'unsigned' }}
+          path: ${{ steps.artifact.outputs.path }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "### 🀄 탑골 장기왕 : 진짜 장기의 시작 — Android 빌드"
+            echo ""
+            echo "- 앱 ID: \`com.aiinvestment.tapgoljanggi\`"
+            echo "- 브랜치/커밋: \`${GITHUB_REF_NAME}\` / \`${GITHUB_SHA::7}\`"
+            echo "- 빌드 태스크: \`${{ github.event.inputs.build_type || 'bundleRelease' }}\`"
+            echo "- 서명: \`${{ steps.keystore.outputs.signed == 'true' && '서명됨 (keystore 시크릿 사용)' || 'unsigned (ANDROID_KEYSTORE_BASE64 시크릿 없음)' }}\`"
+            echo "- 산출물: \`${{ steps.artifact.outputs.name }}\`"
+            echo ""
+            echo "> Play Console 업로드는 서명된 .aab 를 사용하세요. (서명 키를 잃으면 같은 앱을 업데이트할 수 없습니다)"
+          } >> "$GITHUB_STEP_SUMMARY"

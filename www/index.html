@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e110a" />
+  <title>탑골 장기왕 : 진짜 장기의 시작</title>
+  <meta name="description" content="탑골 장기왕 : 진짜 장기의 시작 — 정통 한국 장기 · AI 대전 · 실시간 온라인 1:1 대전 · 대국실 채팅" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%23c89249'/%3E%3Ctext x='50' y='70' font-size='62' text-anchor='middle' fill='%23fff6e0' font-family='serif' font-weight='900'%3E將%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;700;900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+<div id="app">
+
+  <!-- ═══════════ 홈(로비) — 탑골공원 삼일문 POV 풀블리드 프리미엄 ═══════════ -->
+  <section id="screen-home" class="screen active">
+    <div class="home-hero">
+      <div class="hero-seal">將</div>
+      <div class="hero-text">
+        <h1 class="game-title">탑골 장기왕</h1>
+        <p class="game-subtitle">진짜 장기의 시작</p>
+      </div>
+      <div class="hero-actions">
+        <button class="hero-icon-btn" id="btn-home-sound" aria-label="소리 켜기/끄기">🔊</button>
+        <button class="hero-icon-btn shop-fab" id="btn-shop" aria-label="상점">🛍</button>
+      </div>
+    </div>
+    <div class="home-scroll">
+      <!-- 상단 슬림 홈 바: ⭐ 별(스태미나) · 🪙 엽전 · 📅 7일 출석 -->
+      <div class="wallet-bar" id="home-wallet-bar">
+        <button class="wallet-chip stars" id="wallet-stars" aria-label="별 · 스태미나">
+          <span id="wallet-stars-value">⭐ 5/5</span><span class="wallet-sub" id="wallet-star-timer"></span>
+        </button>
+        <button class="wallet-chip coins" id="wallet-coins" aria-label="엽전 · 충전 상점">
+          <span id="wallet-coins-value">🪙 엽전 0</span>
+        </button>
+        <button class="wallet-chip attend" id="wallet-attend" aria-label="7일 출석체크">
+          <span id="wallet-attend-value">📅 출석</span><i class="wallet-dot hidden" id="wallet-attend-dot"></i>
+        </button>
+      </div>
+      <!-- 중상단: 유리감 반투명 슬림 프로필 바 -->
+      <div class="card profile-card glass" id="home-profile-card">
+        <div class="avatar-frame big" id="home-avatar"></div>
+        <div class="profile-info">
+          <div class="row wrap nick-row">
+            <div class="nick-edit" id="nick-edit-wrap">
+              <input id="nickname-input" class="nick-input" maxlength="12" placeholder="닉네임 입력" autocomplete="off" />
+              <button class="nick-check-btn" id="btn-nick-check">중복 확인</button>
+              <button class="nick-confirm-btn hidden" id="btn-nick-confirm">확정</button>
+            </div>
+            <div class="nick-locked hidden" id="nick-locked-wrap">
+              <span class="nick-locked-name" id="nick-locked-name"></span>
+              <span class="nick-lock-mark">🔒</span>
+              <button class="nick-change-btn" id="btn-nick-change">변경</button>
+            </div>
+            <span class="rank-badge" id="home-rank-badge">18급</span>
+          </div>
+          <div class="nick-msg" id="nick-msg"></div>
+          <div class="rank-meta">
+            <span class="record-line" id="home-record">승 0 · 패 0 · 무 0</span>
+            <span class="progress-label" id="home-rank-next">다음 급수까지 100pt</span>
+          </div>
+          <div class="rank-progress">
+            <div class="progress-track"><div class="progress-fill" id="home-rank-fill"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 중앙: 열린 삼일문·황금빛 은행나무가 탁 트이게 비워 두는 공간 -->
+      <div class="home-gate" aria-hidden="true"></div>
+
+      <!-- 하단 메인 영역 -->
+      <div class="home-bottom">
+        <!-- ★ 메인 히어로: 온라인 1:1 대전 -->
+        <section class="online-hero" id="home-online-hero">
+          <div class="online-hero-top">
+            <span class="oh-live"><i></i>LIVE</span>
+            <span class="oh-title">온라인 1:1 대전</span>
+            <span class="oh-sub">사람들과 진짜 승부</span>
+          </div>
+          <button class="online-cta" id="btn-online-match">
+            <span class="online-cta-icon">⚡</span>
+            <span class="online-cta-text"><b>빠른 매칭</b><small>지금 접속한 상대와 바로 한 판</small></span>
+            <span class="online-cta-go">▶</span>
+          </button>
+          <div class="online-row">
+            <button class="online-invite" id="btn-online-create" aria-label="방 만들기 · 친구 초대">
+              <span class="oi-text"><b>🏠 방 만들기 · 친구 초대</b></span>
+              <span class="oi-go">›</span>
+            </button>
+            <input id="home-join-code" maxlength="6" placeholder="방 코드" autocomplete="off" aria-label="방 코드 6자리" />
+            <button id="btn-online-join">참가</button>
+          </div>
+        </section>
+
+        <!-- 보조 모드: 슬림 3버튼 -->
+        <div class="sub-modes" id="sub-modes">
+          <button class="sub-mode-btn" id="btn-ai-practice"><span>🤖 AI 연습전</span><small class="sub-mode-note">급수 미반영</small></button>
+          <button class="sub-mode-btn" id="btn-local">👥 2인 함께</button>
+          <button class="sub-mode-btn" id="btn-online-spectate">👀 관전</button>
+        </div>
+
+        <!-- 캐릭터 19종 미니 스트립 -->
+        <div class="char-strip" id="char-strip"></div>
+
+        <!-- 미니 독: 캐릭터 · 대사 · 스킨 -->
+        <div class="home-btn-row">
+          <button class="custom-voice-btn dock-chip" id="btn-char-select">🎭 캐릭터</button>
+          <button class="custom-voice-btn dock-chip" id="btn-custom-voice">🎤 도발 대사 <span class="mini-tag">₩1,500</span></button>
+          <button class="custom-voice-btn skin-btn dock-chip" id="btn-skins">🀄 스킨 <span class="mini-tag" id="skin-tag">전통 비자나무</span></button>
+        </div>
+
+        <!-- 턴 시간: 하단 1줄 칩 (포진/차림 4종은 매칭 성사 직후·대국 시작 직전에 선택) -->
+        <div class="timer-opts" id="timer-opts"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════ 온라인 로비 ═══════════ -->
+  <section id="screen-lobby" class="screen">
+    <div class="top-nav">
+      <button class="back-btn" id="lobby-back">← 홈</button>
+      <h2>🌐 온라인 1:1 대전</h2>
+      <span class="nav-spacer"></span>
+    </div>
+    <div class="lobby-wrap">
+      <div class="card me-card" id="lobby-me"></div>
+      <button class="big-btn primary" id="btn-quick-match">⚡ 빠른 매칭 <small>대기 중인 상대와 바로 맞붙기</small></button>
+      <button class="big-btn" id="btn-create-room">🏠 방 코드 만들기 <small>친구에게 코드를 알려 주세요</small></button>
+      <div class="join-box">
+        <input id="join-code-input" maxlength="6" placeholder="방 코드 6자리" autocomplete="off" />
+        <button id="btn-join-code">참가</button>
+      </div>
+      <div id="lobby-status" class="lobby-status"></div>
+      <div class="spec-section">
+        <div class="section-head"><h2>👀 진행 중인 대국 관전</h2><button class="ghost-btn small" id="btn-refresh-spec">↻ 새로고침</button></div>
+        <div id="spec-list" class="spec-list"><div class="empty-note">불러오는 중…</div></div>
+      </div>
+      <div id="waiting-panel" class="waiting-panel hidden">
+        <div class="waiting-title">상대를 기다리는 중<span class="dots">…</span></div>
+        <div class="room-code" id="waiting-code">------</div>
+        <div class="invite-row">
+          <button class="invite-btn" id="btn-invite-share">📤 친구 초대 (카톡·문자 공유)</button>
+          <button class="invite-btn" id="btn-copy-link">🔗 링크 복사</button>
+          <a class="invite-btn sms" id="btn-send-sms" href="#">💬 문자 보내기</a>
+        </div>
+        <button class="ghost-btn" id="btn-copy-code">📋 코드만 복사</button>
+        <div class="waiting-sub" id="waiting-sub">방 코드나 초대 링크를 알려 주면 상대가 입장합니다</div>
+        <button class="ghost-btn danger" id="btn-cancel-wait">대기 취소</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════ 대국 화면 ═══════════ -->
+  <section id="screen-game" class="screen">
+    <div class="game-shell">
+      <div class="player-bar top" id="bar-top"></div>
+      <div class="board-area">
+        <div class="board-frame" id="board-frame">
+          <div class="board" id="board">
+            <svg class="board-svg" id="board-svg" viewBox="0 0 900 1000" preserveAspectRatio="none"></svg>
+            <div class="layer" id="layer-marks"></div>
+            <div class="layer" id="layer-pieces"></div>
+          </div>
+          <div class="pulse-vignette" id="pulse-vignette"></div>
+          <div class="vignette" id="vignette"></div>
+          <div class="stamp" id="stamp"></div>
+          <div class="munggun-toast" id="munggun-toast">멍군!</div>
+          <div class="subtitle" id="subtitle"><span class="sub-name" id="sub-name"></span><span class="sub-text" id="sub-text"></span></div>
+          <div class="hunsu-banner" id="hunsu-banner"></div>
+          <div class="particles" id="particles"></div>
+          <div class="thinking hidden" id="thinking"><span class="spin"></span> 생각 중…</div>
+        </div>
+      </div>
+      <div class="player-bar bottom" id="bar-bottom"></div>
+      <div class="status-line" id="status-line">초 차례</div>
+      <div class="toolbar" id="toolbar">
+        <button data-act="undo" id="tool-undo">↶ 무르기</button>
+        <button data-act="pass" id="tool-pass">⏭ 한수 쉼</button>
+        <button data-act="hint" id="tool-hint">💡 힌트</button>
+        <button data-act="resign" id="tool-resign">🏳 기권</button>
+        <button data-act="record" id="tool-record">📜 기보</button>
+        <button data-act="mute" id="tool-mute">🔊 소리</button>
+      </div>
+      <div class="chat-zone">
+        <div class="spec-bar hidden" id="spec-bar">
+          <span class="spec-count" id="hunsu-count">🗣️ 훈수 1</span>
+          <button class="spec-hunsu-btn" id="btn-hunsu">🗣️ 훈수 보내기</button>
+          <span class="spec-cool" id="hunsu-cooldown"></span>
+          <button class="ghost-btn small" id="btn-leave-spec">← 로비로</button>
+        </div>
+        <div class="quick-row" id="quick-row"></div>
+        <div class="chat-panel" id="chat-panel">
+          <div class="chat-head">
+            <button class="chat-toggle" id="chat-toggle">💬 대국실 채팅 <span class="chat-badge hidden" id="chat-badge">0</span><span class="chev" id="chat-chev">▾</span></button>
+            <button class="nochat-toggle" id="btn-nochat" aria-pressed="false">🔕 대화 차단</button>
+          </div>
+          <div class="chat-body hidden" id="chat-body">
+            <div class="chat-messages" id="chat-messages"></div>
+            <form class="chat-form" id="chat-form" autocomplete="off">
+              <input id="chat-input" maxlength="200" placeholder="자유롭게 이야기하세요" />
+              <button type="submit">전송</button>
+            </form>
+            <div class="chat-actions">
+              <button id="btn-report">🚨 신고</button>
+              <button id="btn-block">🚫 차단</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- 매칭 성사 직후 · 대국 시작 직전: 다크 월넛 포진(차림) 선택 오버레이 -->
+    <div id="setup-overlay" class="setup-overlay hidden"></div>
+  </section>
+
+  <div id="modal-root" class="modal-root hidden"></div>
+  <div class="toast" id="toast"></div>
+</div>
+<!-- [android-native] Capacitor + AdMob + Google Play Billing 브리지 (scripts/prepare-www.mjs 자동 삽입) -->
+<script src="./vendor/capacitor.js"></script>
+<script src="./vendor/admob-plugin.js"></script>
+<script src="./vendor/native-purchases-plugin.js"></script>
+<script src="./native/native-bridge.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

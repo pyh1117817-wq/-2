@@ -1,0 +1,1473 @@
+{
+  "app": "탑골 장기왕 : 진짜 장기의 시작",
+  "asset": "character voice lines (19종 캐릭터 × 장군/멍군/외통수 = 57개)",
+  "generatedAt": "2027-01-01T14:12:00+09:00",
+  "generator": "speech CLI (media-generation) + ffmpeg 후처리",
+  "format": {
+    "container": "mp3",
+    "codec": "libmp3lame",
+    "sampleRate": 44100,
+    "channels": 1,
+    "bitrateKbps": 64,
+    "loudnessTargetLUFS": -16,
+    "truePeakLimitDBTP": -1.5
+  },
+  "naming": "{avatarId}_{kind}.mp3  (kind: check=장군, munggun=멍군, mate=외통수)",
+  "notes": [
+    "displayText는 src/characters.js 원문 그대로이며(말풍선·자막용), 음성은 기호(~ 등)를 걷어낸 spokenText를 사람이 말하듯 구어 호흡으로 읽었음.",
+    "활력 이모 대사에는 상표명을 일절 포함하지 않음.",
+    "모든 MP3는 무음 정리 + 캐릭터별 피치/템포/EQ/울림 처리 + 2-pass loudnorm(-16 LUFS, TP -1.5dBTP) + 모노 44.1kHz 64kbps MP3.",
+    "2027-01-01 v5 전면 재녹음 5종: 활력 이모(Kore 0.88/1.05) · 탑골 신선(ko-kr-storyteller-1 0.76/0.80 + aecho) · 구미호 누님(Sulafat 0.95/0.90~0.92 + aecho) · 조선 암행어사(Charon 0.85/1.02 + 저역 부스트) · 외계 장기왕(한국어 TTS 없이 formant sweep+ring mod+FM warble 합성 외계어, 2.08/1.64/2.88초).",
+    "구미호 누님 대사에는 연기 호흡 지시어 <short pause>가 spokenText에 포함되어 있음(실제 음성 합성에만 사용, 화면 표시는 displayText 사용).",
+    "외계 장기왕은 synthesized:true — spokenText는 합성음 설명이며 화면에는 displayText 번역문이 표시됨.",
+    "파일명 매핑: avatar_red.webp ↔ tapgol_red · avatar_eosa.webp ↔ amhaeng_eosa · avatar_alien.webp ↔ alien_king · avatar_pink.webp ↔ tapgol_pink · avatar_yellow.webp ↔ tapgol_yellow · avatar_zhuge.webp ↔ zhuge_liang.",
+    "2027-01-01 v6 신규 히든 3종 추가: 탑골 핑크(ko-kr-assistant-3 1.05/1.06 + treble +1.5dB) · 탑골 옐로우(ko-kr-podcaster-4 1.03/1.08 + treble +1.5dB) · 제갈량(Charon 1.05/1.03 + treble +2dB·bass −1.5dB). 제갈량 check 대사는 \"만사구비, 지흠동풍! 장군이로다~\"(화면 자막의 ~는 발음하지 않음).",
+    "2027-01-01 v7 긴급 교체(핑크·옐로우 여성 목소리 + 제갈량 SSR): 탑골 핑크=Gemini TTS Aoede(밝은 여성, 실측 중앙 f0 282~289Hz, 라인별 피치 보정 1.01~1.43·tempo 1.04·treble +2dB), 탑골 옐로우=Kore(시원한 여성, 실측 중앙 f0 253~265Hz, 피치 보정 1.08~1.19·tempo 1.10·treble +1.5dB) — 기존 ko-kr-assistant-3/ko-kr-podcaster-4 폐기. 제갈량=Charon 피치 0.94~0.96·tempo 0.96~0.97·bass +3.5dB@140Hz·aecho 전각 울림 + 동남풍/대북·징/서브드론/쇠·부채/저음현 레이어 믹싱(실측 중앙 f0 107~129Hz, 3.8~5.1초). 실측 도구: tmp/voice_v7/f0_yin.py(YIN) · f0_analyze.py(자기상관) 교차 검증.",
+    "2027-01-01 v8 추가(흑염 사무라이 · ₩4,900 최상위 SSR): Gemini TTS Charon 일본어 남성 바리톤 — check \"覚悟せよ！将軍！\" / munggun \"甘いな！その程度か！\" / mate \"一閃！勝負ありだ！\". 발음 호흡을 위해 check·mate는 TTS 입력에만 문장부호를 완만하게(、。) 사용, 표시 문구(displayText)와 spokenText는 지정 원문 유지. 피치 0.72~0.96(formant 보존) · tempo 0.97 · bass +3.5dB@140Hz · aecho 55|120|195ms. 목소리 단독 트랙 실측 중앙 f0 114.4 / 122.0 / 125.3Hz (자기상관 교차 116.0 / 126.9 / 130.0Hz, 목표 100~135Hz). 사운드 레이어: check 도입 발도 금속음 \"슈-웅! 챙!\"(-10.5dB) + \"将軍!\" 직전 타이코 \"둥—\"(-10.0dB) / munggun 검 막기 충돌 \"챙!\"(-11.0dB) + 50Hz 서브드론(-13.0dB) / mate 일섬 참격 \"슈악—!\"(-10.5dB) + 정적 후 타이코 \"둥—\" 긴 여운(-10.0dB). 길이 2.950 / 3.117 / 5.302초 · loudnorm -16.8 / -16.4 / -16.7 LUFS · TP -2.6 / -2.9 / -1.7 dBTP · 디코드 오류 0 · 모노 44.1kHz 64kbps."
+  ],
+  "totalFiles": 57,
+  "totalBytes": 1416598,
+  "characters": [
+    {
+      "avatarId": "kim_yeonggam",
+      "name": "김영감",
+      "voice": "ko-kr-storyteller-1",
+      "voiceDescription": "남성 · 노년 · 차분한 원로 톤",
+      "processing": {
+        "pitchFactor": 0.97,
+        "tempoFactor": 0.96
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "kim_yeonggam_check.mp3",
+          "displayText": "허허~ 장군일세! 잘 봐두게!",
+          "spokenText": "허허, 장군일세! 잘 봐 두게.",
+          "durationSec": 3.189,
+          "sizeBytes": 26195
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "kim_yeonggam_munggun.mp3",
+          "displayText": "에이~ 그 정도론 어림없네! 멍군!",
+          "spokenText": "에이, 그 정도론 어림없네! 멍군!",
+          "durationSec": 2.787,
+          "sizeBytes": 22853
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "kim_yeonggam_mate.mp3",
+          "displayText": "외통수일세! 허허, 됐네 됐어!",
+          "spokenText": "외통수일세! 허허, 됐네 됐어.",
+          "durationSec": 3.53,
+          "sizeBytes": 28911
+        }
+      }
+    },
+    {
+      "avatarId": "park_halmae",
+      "name": "박할매",
+      "voice": "ko-kr-storyteller-9",
+      "voiceDescription": "여성 · 차분 · 따뜻한 할머니 톤",
+      "processing": {
+        "pitchFactor": 0.98,
+        "tempoFactor": 0.96
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "park_halmae_check.mp3",
+          "displayText": "아이구~ 장군이야~ 밥은 먹고 뒀어?",
+          "spokenText": "아이구, 장군이야. 밥은 먹고 뒀어?",
+          "durationSec": 3.776,
+          "sizeBytes": 30792
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "park_halmae_munggun.mp3",
+          "displayText": "어림도 없다~ 멍군!",
+          "spokenText": "어림도 없다, 멍군!",
+          "durationSec": 1.837,
+          "sizeBytes": 15329
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "park_halmae_mate.mp3",
+          "displayText": "외통수야~ 밥은 먹었니?",
+          "spokenText": "외통수야. 밥은 먹었니?",
+          "durationSec": 2.285,
+          "sizeBytes": 18879
+        }
+      }
+    },
+    {
+      "avatarId": "choi_hunsu",
+      "name": "훈수왕 최씨",
+      "voice": "ko-kr-podcaster-9",
+      "voiceDescription": "남성 · 친근한 진행자 · 능청스러운 훈수 톤",
+      "processing": {
+        "pitchFactor": 1.03,
+        "tempoFactor": 1.08
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "choi_hunsu_check.mp3",
+          "displayText": "아 거기 두면 안 되는데~ 장군!",
+          "spokenText": "아, 거기 두면 안 되는데! 장군!",
+          "durationSec": 3.323,
+          "sizeBytes": 27238
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "choi_hunsu_munggun.mp3",
+          "displayText": "훗, 다 읽고 있지~ 멍군!",
+          "spokenText": "훗, 다 읽고 있지. 멍군!",
+          "durationSec": 2.843,
+          "sizeBytes": 23269
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "choi_hunsu_mate.mp3",
+          "displayText": "거봐, 내가 뭐랬어~ 외통수!",
+          "spokenText": "거봐, 내가 뭐랬어? 외통수!",
+          "durationSec": 2.458,
+          "sizeBytes": 20341
+        }
+      }
+    },
+    {
+      "avatarId": "dongne_gosu",
+      "name": "동네 고수",
+      "voice": "ko-kr-assistant-5",
+      "voiceDescription": "남성 · 따뜻하고 자신만만한 동네 고수 톤",
+      "processing": {
+        "pitchFactor": 1.0,
+        "tempoFactor": 1.06
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "dongne_gosu_check.mp3",
+          "displayText": "장군! 이게 바로 실력 차이다!",
+          "spokenText": "장군! 이게 바로 실력 차이다!",
+          "durationSec": 3.053,
+          "sizeBytes": 24940
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "dongne_gosu_munggun.mp3",
+          "displayText": "간지럽네~ 멍군!",
+          "spokenText": "간지럽네. 멍군!",
+          "durationSec": 2.506,
+          "sizeBytes": 20554
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "dongne_gosu_mate.mp3",
+          "displayText": "외통수! 동네에서 이길 사람 없어!",
+          "spokenText": "외통수! 동네에서 이길 사람 없어!",
+          "durationSec": 2.493,
+          "sizeBytes": 20551
+        }
+      }
+    },
+    {
+      "avatarId": "cheongnyeon",
+      "name": "청년 도전자",
+      "voice": "ko-kr-assistant-5",
+      "voiceDescription": "남성 · 젊고 발랄한 패기 톤 (피치 업)",
+      "processing": {
+        "pitchFactor": 1.12,
+        "tempoFactor": 1.15
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "cheongnyeon_check.mp3",
+          "displayText": "오케이 장군! 멘탈 잡으세요~",
+          "spokenText": "오케이, 장군! 멘탈 잡으세요!",
+          "durationSec": 1.758,
+          "sizeBytes": 14700
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "cheongnyeon_munggun.mp3",
+          "displayText": "나이스~ 바로 멍군!",
+          "spokenText": "나이스! 바로 멍군!",
+          "durationSec": 1.699,
+          "sizeBytes": 14284
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "cheongnyeon_mate.mp3",
+          "displayText": "외통수! gg~",
+          "spokenText": "외통수! 지지!",
+          "durationSec": 1.493,
+          "sizeBytes": 12609
+        }
+      }
+    },
+    {
+      "avatarId": "hwallyeok_imo",
+      "name": "활력 이모",
+      "voice": "Kore",
+      "voiceDescription": "여성 · 성숙하고 구수한 50대 아주머니 톤 (중저음 피치 다운 · 에너지 넘치는 템포 · 저역 보강)",
+      "processing": {
+        "pitchFactor": 0.88,
+        "tempoFactor": 1.05,
+        "eq": "bass=g=2.5:f=180, treble=g=-1:f=6000"
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "hwallyeok_imo_check.mp3",
+          "displayText": "어이구 장군이야~ 피로회복 한 병 할래?",
+          "spokenText": "어이구, 장군이야! 피로 회복 한 병 할래?",
+          "durationSec": 2.883,
+          "sizeBytes": 23688
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "hwallyeok_imo_munggun.mp3",
+          "displayText": "끄떡없어~ 멍군!",
+          "spokenText": "끄떡없어! 멍군!",
+          "durationSec": 2.053,
+          "sizeBytes": 17003
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "hwallyeok_imo_mate.mp3",
+          "displayText": "외통수~ 원기회복 한 병 하자!",
+          "spokenText": "외통수! 원기 회복 한 병 하자!",
+          "durationSec": 2.474,
+          "sizeBytes": 20344
+        }
+      }
+    },
+    {
+      "avatarId": "tapgol_seonsin",
+      "name": "탑골 신선",
+      "voice": "ko-kr-storyteller-1",
+      "voiceDescription": "남성 · 80대 신비로운 도사/신선 톤 (깊은 저피치 · 느릿한 템포 · 따뜻한 저역 EQ + 미세한 동굴 울림 aecho)",
+      "processing": {
+        "pitchFactor": 0.76,
+        "tempoFactor": 0.8,
+        "eq": "bass=g=4:f=150",
+        "reverb": "aecho=0.8:0.88:60|130:0.22|0.12"
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "tapgol_seonsin_check.mp3",
+          "displayText": "천기가 보인다~ 장군이로다!",
+          "spokenText": "천기가 보인다. 장군이로다.",
+          "durationSec": 4.253,
+          "sizeBytes": 34556
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "tapgol_seonsin_munggun.mp3",
+          "displayText": "허상일 뿐! 멍군!",
+          "spokenText": "허상일 뿐! 멍군!",
+          "durationSec": 2.455,
+          "sizeBytes": 20139
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "tapgol_seonsin_mate.mp3",
+          "displayText": "천기가 말한다, 외통수로다!",
+          "spokenText": "천기가 말한다, 외통수로다!",
+          "durationSec": 4.332,
+          "sizeBytes": 35182
+        }
+      }
+    },
+    {
+      "avatarId": "pojangmacha_chonggak",
+      "name": "포장마차 총각",
+      "voice": "Achird",
+      "voiceDescription": "남성 · 친근하고 시원한 포장마차 총각 톤",
+      "processing": {
+        "pitchFactor": 1.0,
+        "tempoFactor": 1.1
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "pojangmacha_chonggak_check.mp3",
+          "displayText": "장군 나갑니다~ 뜨끈하죠?",
+          "spokenText": "장군 나갑니다! 뜨끈하죠?",
+          "durationSec": 1.993,
+          "sizeBytes": 16590
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "pojangmacha_chonggak_munggun.mp3",
+          "displayText": "국물도 없다~ 멍군!",
+          "spokenText": "국물도 없다! 멍군!",
+          "durationSec": 1.749,
+          "sizeBytes": 14502
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "pojangmacha_chonggak_mate.mp3",
+          "displayText": "외통수! 오늘 국물은 내가 낸다!",
+          "spokenText": "외통수! 오늘 국물은 내가 낸다!",
+          "durationSec": 2.431,
+          "sizeBytes": 20142
+        }
+      }
+    },
+    {
+      "avatarId": "dongne_nyang",
+      "name": "동네 냥이",
+      "voice": "ko-kr-assistant-3",
+      "voiceDescription": "여성 밝은 톤을 피치 업한 앙증맞고 도도한 고양이 톤",
+      "processing": {
+        "pitchFactor": 1.28,
+        "tempoFactor": 1.1
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "dongne_nyang_check.mp3",
+          "displayText": "냐옹~ 장군이다냥!",
+          "spokenText": "냐옹! 장군이다냥!",
+          "durationSec": 2.191,
+          "sizeBytes": 18045
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "dongne_nyang_munggun.mp3",
+          "displayText": "안 통한다냥~ 멍군!",
+          "spokenText": "안 통한다냥. 멍군!",
+          "durationSec": 1.739,
+          "sizeBytes": 14494
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "dongne_nyang_mate.mp3",
+          "displayText": "외통수다냥~ 츄르 준비해라냥!",
+          "spokenText": "외통수다냥! 츄르 준비해라냥!",
+          "durationSec": 2.327,
+          "sizeBytes": 19298
+        }
+      }
+    },
+    {
+      "avatarId": "legend_9dan",
+      "name": "전설의 9단",
+      "voice": "Charon",
+      "voiceDescription": "남성 · 안정적 저음 · 위엄 있고 느린 전설의 9단 톤 (피치·템포 다운)",
+      "processing": {
+        "pitchFactor": 0.88,
+        "tempoFactor": 0.9
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "legend_9dan_check.mp3",
+          "displayText": "장군. 이미 세 수 앞에 끝났다.",
+          "spokenText": "장군. 이미 세 수 앞에 끝났다.",
+          "durationSec": 2.907,
+          "sizeBytes": 23895
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "legend_9dan_munggun.mp3",
+          "displayText": "그 수가 최선인가? 멍군.",
+          "spokenText": "그 수가 최선인가? 멍군.",
+          "durationSec": 2.794,
+          "sizeBytes": 22852
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "legend_9dan_mate.mp3",
+          "displayText": "끝났다. 외통수다.",
+          "spokenText": "끝났다. 외통수다.",
+          "durationSec": 2.017,
+          "sizeBytes": 16789
+        }
+      }
+    },
+    {
+      "avatarId": "guanyu",
+      "name": "관우",
+      "voice": "Charon",
+      "voiceDescription": "남성 · 깊은 중저음 장군 톤 (9단보다 호쾌한 템포)",
+      "processing": {
+        "pitchFactor": 0.92,
+        "tempoFactor": 1.02
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "guanyu_check.mp3",
+          "displayText": "허허! 관우가 나간다, 장군!",
+          "spokenText": "허허! 관우가 나간다, 장군!",
+          "durationSec": 3.046,
+          "sizeBytes": 24935
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "guanyu_munggun.mp3",
+          "displayText": "그 정도 수로 나를 막겠느냐, 멍군!",
+          "spokenText": "그 정도 수로 나를 막겠느냐, 멍군!",
+          "durationSec": 3.388,
+          "sizeBytes": 27654
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "guanyu_mate.mp3",
+          "displayText": "청룡언월도가 승부를 갈랐다. 외통수!",
+          "spokenText": "청룡언월도가 승부를 갈랐다. 외통수!",
+          "durationSec": 3.883,
+          "sizeBytes": 31621
+        }
+      }
+    },
+    {
+      "avatarId": "tapgol_red",
+      "name": "탑골 레드",
+      "voice": "Puck",
+      "voiceDescription": "남성 · 하이텐션 90년대 특촬 더빙 열혈 청년 톤",
+      "processing": {
+        "pitchFactor": 1.08,
+        "tempoFactor": 1.16
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "tapgol_red_check.mp3",
+          "displayText": "받아라! 정의의 필살, 장군!",
+          "spokenText": "받아라! 정의의 필살, 장군!",
+          "durationSec": 2.438,
+          "sizeBytes": 20133
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "tapgol_red_munggun.mp3",
+          "displayText": "어림없다! 이 한 수로 막아내겠다, 멍군!",
+          "spokenText": "어림없다! 이 한 수로 막아내겠다, 멍군!",
+          "durationSec": 2.933,
+          "sizeBytes": 24105
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "tapgol_red_mate.mp3",
+          "displayText": "임무 완료! 오늘도 평화는 지켜졌다, 외통수!",
+          "spokenText": "임무 완료! 오늘도 평화는 지켜졌다, 외통수!",
+          "durationSec": 3.276,
+          "sizeBytes": 26819
+        }
+      }
+    },
+    {
+      "avatarId": "amhaeng_eosa",
+      "name": "조선 암행어사",
+      "voice": "Charon",
+      "voiceDescription": "남성 · 우렁차고 묵직한 정통 사극 호령 톤 (깊은 저역 EQ 부스트 · 또렷하고 힘찬 발성 · 약한 관록의 울림)",
+      "processing": {
+        "pitchFactor": 0.85,
+        "tempoFactor": 1.02,
+        "eq": "bass=g=5:f=140, treble=g=1.5:f=4000",
+        "reverb": "aecho=0.8:0.88:35:0.10"
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "amhaeng_eosa_check.mp3",
+          "displayText": "암행어사 출두요! 꼼짝 마라, 장군!",
+          "spokenText": "암행어사 출두요! 꼼짝 마라, 장군!",
+          "durationSec": 3.052,
+          "sizeBytes": 24941
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "amhaeng_eosa_munggun.mp3",
+          "displayText": "어림도 없다! 명을 받들어 막아내겠다, 멍군!",
+          "spokenText": "어림도 없다! 명을 받들어 막아내겠다, 멍군!",
+          "durationSec": 4.513,
+          "sizeBytes": 36646
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "amhaeng_eosa_mate.mp3",
+          "displayText": "죄를 알렸다! 외통수로 심판한다!",
+          "spokenText": "죄를 알렸다! 외통수로 심판한다!",
+          "durationSec": 3.385,
+          "sizeBytes": 27657
+        }
+      }
+    },
+    {
+      "avatarId": "gumiho",
+      "name": "구미호 누님",
+      "voice": "Sulafat",
+      "voiceDescription": "여성 · 나긋하고 매혹적인 톤 (느릿한 호흡 <short pause> · 피치 다운 · 약한 울림 aecho)",
+      "processing": {
+        "pitchFactor": 0.95,
+        "tempoFactor": 0.9,
+        "tempoFactorByLine": {
+          "mate": 0.92
+        },
+        "eq": "bass=g=2:f=160",
+        "reverb": "aecho=0.8:0.9:55:0.08"
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "gumiho_check.mp3",
+          "displayText": "어머, 네 왕도 내 손안에 걸렸네? 장군!",
+          "spokenText": "어머, <short pause> 네 왕도 내 손안에 걸렸네? 장군!",
+          "durationSec": 5.325,
+          "sizeBytes": 43116
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "gumiho_munggun.mp3",
+          "displayText": "후훗, 그 정도 수론 못 잡지. 멍군!",
+          "spokenText": "후훗, <short pause> 그 정도 수론 못 잡지. 멍군!",
+          "durationSec": 4.524,
+          "sizeBytes": 36849
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "gumiho_mate.mp3",
+          "displayText": "잘 가, 홀려 버렸지 뭐야? 외통수!",
+          "spokenText": "잘 가, <short pause> 홀려 버렸지 뭐야? 외통수!",
+          "durationSec": 5.478,
+          "sizeBytes": 44369
+        }
+      }
+    },
+    {
+      "avatarId": "alien_king",
+      "name": "외계 장기왕",
+      "voice": "synth-alien (한국어 TTS 미사용)",
+      "voiceDescription": "외계 생물 음성형 합성 사운드 · 한국어 발음 0% · 화면 말풍선/자막은 기존 번역문 유지(\"외계인 말 + 자막 번역\")",
+      "processing": {
+        "synthesis": "numpy/scipy: formant-sweep 성도 필터 + ring modulation + vibrato/FM warble + trill + flanger/echo",
+        "tts": false
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "alien_king_check.mp3",
+          "displayText": "지구인, 연산 완료. 항복하라, 장군.",
+          "spokenText": "[합성 외계어] 급상승/하강 워블 외계 통신 호출음",
+          "durationSec": 2.08,
+          "sizeBytes": 17207
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "alien_king_munggun.mp3",
+          "displayText": "오차 범위 내다. 방어 완료, 멍군.",
+          "spokenText": "[합성 외계어] 방어 실드 튕김 삐뽀·워프 사운드",
+          "durationSec": 1.64,
+          "sizeBytes": 13656
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "alien_king_mate.mp3",
+          "displayText": "시뮬레이션 종료. 지구 정복 완료, 외통수.",
+          "spokenText": "[합성 외계어] 모선 승리 신호 다중 화음 삐리리릭-둥!",
+          "durationSec": 2.88,
+          "sizeBytes": 23684
+        }
+      },
+      "synthesized": true
+    },
+    {
+      "avatarId": "tapgol_pink",
+      "name": "탑골 핑크",
+      "voice": "Aoede",
+      "voiceDescription": "여성 · 맑고 밝은 낭랑한 특촬 히어로 톤 (Gemini TTS Aoede · 실측 중앙 f0 282~289Hz · 라인별 피치 보정 1.01~1.43 + tempo 1.04 + treble +2dB)",
+      "processing": {
+        "pitchFactorByLine": {
+          "check": 1.0092,
+          "munggun": 1.3829,
+          "mate": 1.4293
+        },
+        "tempoFactor": 1.04,
+        "eq": "treble=g=2:f=6000",
+        "method": "rubberband(formant=preserved) + silenceremove + 2-pass loudnorm + libmp3lame 64k mono 44.1kHz"
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "tapgol_pink_check.mp3",
+          "displayText": "사랑과 정의로! 핑크 빔, 장군!",
+          "spokenText": "사랑과 정의로! 핑크 빔, 장군!",
+          "durationSec": 3.115,
+          "sizeBytes": 25567
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "tapgol_pink_munggun.mp3",
+          "displayText": "어림없죠! 핑크 실드 전개, 멍군!",
+          "spokenText": "어림없죠! 핑크 실드 전개, 멍군!",
+          "durationSec": 3.192,
+          "sizeBytes": 26196
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "tapgol_pink_mate.mp3",
+          "displayText": "임무 완료! 오늘도 해피 엔딩, 외통수!",
+          "spokenText": "임무 완료! 오늘도 해피 엔딩, 외통수!",
+          "durationSec": 3.558,
+          "sizeBytes": 29119
+        }
+      }
+    },
+    {
+      "avatarId": "tapgol_yellow",
+      "name": "탑골 옐로우",
+      "voice": "Kore",
+      "voiceDescription": "여성 · 시원하고 통통 튀는 쾌활한 걸크러시 히어로 톤 (Gemini TTS Kore · 실측 중앙 f0 253~265Hz · 라인별 피치 보정 1.08~1.19 + tempo 1.10 + treble +1.5dB)",
+      "processing": {
+        "pitchFactorByLine": {
+          "check": 1.1912,
+          "munggun": 1.0898,
+          "mate": 1.0808
+        },
+        "tempoFactor": 1.1,
+        "eq": "treble=g=1.5:f=5000",
+        "method": "rubberband(formant=preserved) + silenceremove + 2-pass loudnorm + libmp3lame 64k mono 44.1kHz"
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "tapgol_yellow_check.mp3",
+          "displayText": "번쩍! 옐로우 스파크, 장군!",
+          "spokenText": "번쩍! 옐로우 스파크, 장군!",
+          "durationSec": 2.457,
+          "sizeBytes": 20345
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "tapgol_yellow_munggun.mp3",
+          "displayText": "못 뚫지! 빛의 방어벽, 멍군!",
+          "spokenText": "못 뚫지! 빛의 방어벽, 멍군!",
+          "durationSec": 3.027,
+          "sizeBytes": 24735
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "tapgol_yellow_mate.mp3",
+          "displayText": "완벽 클리어! 다음 악당 나와라, 외통수!",
+          "spokenText": "완벽 클리어! 다음 악당 나와라, 외통수!",
+          "durationSec": 3.118,
+          "sizeBytes": 25568
+        }
+      }
+    },
+    {
+      "avatarId": "zhuge_liang",
+      "name": "제갈량",
+      "voice": "Charon",
+      "voiceDescription": "남성 · 30대 후반~40대 초반 젊은 대군사 바리톤 (Charon · 피치 0.94~0.96 · tempo 0.96~0.97 · bass +3.5dB@140Hz · 전각 aecho 60|130|210ms · 실측 중앙 f0 107~129Hz · 동남풍 바람/대북·징/서브드론/쇠·부채/저음현 사운드 레이어 -10~-13dB 믹싱)",
+      "processing": {
+        "pitchFactorByLine": {
+          "check": 0.94,
+          "munggun": 0.95,
+          "mate": 0.96
+        },
+        "tempoFactorByLine": {
+          "check": 0.96,
+          "munggun": 0.97,
+          "mate": 0.96
+        },
+        "eq": "bass=g=3.5:f=140, treble=g=1.0:f=4200",
+        "reverb": "aecho=0.8:0.88:60|130|210:0.22|0.14|0.09",
+        "layers": {
+          "check": "동남풍 바람 페이드인(0~3.7s, -10.5dB) + \"장군이로다\" 직전 대북·징 둥— 임팩트(3.46s)",
+          "munggun": "저음 서브드론(55Hz, -11dB) + 도입 서늘한 쇠/부채 스위시(-5dB peak, 0.05s)",
+          "mate": "저음 현악 드론(65.4Hz, -11.5dB) + 서브드론(46Hz, -13dB) + \"외통수\" 끝 대북 둥— 임팩트(3.82s)"
+        },
+        "method": "rubberband(formant=preserved) + silenceremove + numpy/scipy 레이어 합성·믹싱 + 2-pass loudnorm + libmp3lame 64k mono 44.1kHz"
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "zhuge_liang_check.mp3",
+          "displayText": "만사구비, 지흠동풍! 장군이로다~",
+          "spokenText": "만사구비, 지흠동풍! 장군이로다.",
+          "durationSec": 5.087,
+          "sizeBytes": 41241
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "zhuge_liang_munggun.mp3",
+          "displayText": "그 정도 함정에 걸릴 줄 알았나? 멍군.",
+          "spokenText": "그 정도 함정에 걸릴 줄 알았나? 멍군.",
+          "durationSec": 3.773,
+          "sizeBytes": 30794
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "zhuge_liang_mate.mp3",
+          "displayText": "승부는 세 수 전에 끝났어. 외통수.",
+          "spokenText": "승부는 세 수 전에 끝났어. 외통수.",
+          "durationSec": 4.681,
+          "sizeBytes": 38105
+        }
+      }
+    },
+    {
+      "avatarId": "samurai",
+      "name": "흑염 사무라이",
+      "voice": "Charon",
+      "voiceDescription": "남성 · 30대 후반~40대 초반 위엄 있는 일본 사무라이 바리톤 (Gemini TTS Charon 일본어 · 피치 0.72~0.96 · tempo 0.97 · bass +3.5dB@140Hz · aecho 55|120|195ms · 실측 중앙 f0 114~125Hz · 발도 금속음·타이코 대북·검 막기 충돌·서브드론·일섬 참격 사운드 레이어 -10~-13dB 믹싱)",
+      "processing": {
+        "pitchFactorByLine": {
+          "check": 0.96,
+          "munggun": 0.72,
+          "mate": 0.95
+        },
+        "tempoFactorByLine": {
+          "check": 0.97,
+          "munggun": 0.97,
+          "mate": 0.97
+        },
+        "eq": "bass=g=3.5:f=140, treble=g=1.0:f=4200",
+        "reverb": "aecho=0.8:0.88:55|120|195:0.20|0.13|0.085",
+        "ttsText": {
+          "check": "覚悟せよ、将軍。",
+          "munggun": "甘いな！その程度か！",
+          "mate": "一閃、勝負ありだ。"
+        },
+        "layers": {
+          "check": "도입 카타나 발도 금속음 \"슈-웅! 챙!\"(0.00s, -10.5dB) + \"将軍!\" 직전 묵직한 타이코 대북 \"둥—\"(1.50s, -10.0dB)",
+          "munggun": "도입 날카로운 검 막기 금속 충돌 \"챙!\"(0.00s, -11.0dB) + 낮은 서브 드론(50Hz, -13.0dB)",
+          "mate": "도입 예리한 일섬 참격음 \"슈악—!\"(0.00s, -10.5dB) + 정적 찰나 후 묵직한 타이코 대북 \"둥—\"·긴 여운(2.69s, -10.0dB)"
+        },
+        "loudness": "acompressor(피크 완화) + 2-pass loudnorm I=-16:TP=-1.5:LRA=11 + libmp3lame 64k mono 44.1kHz",
+        "method": "speech CLI(Charon, 日本語) + rubberband(formant=preserved) + silenceremove + numpy/scipy 레이어 합성·믹싱 + 2-pass loudnorm + libmp3lame 64k mono 44.1kHz"
+      },
+      "f0Hz": {
+        "check": 114.4,
+        "munggun": 122.0,
+        "mate": 125.3
+      },
+      "f0HzAutocorr": {
+        "check": 116.0,
+        "munggun": 126.9,
+        "mate": 130.0
+      },
+      "lines": {
+        "check": {
+          "label": "장군",
+          "file": "samurai_check.mp3",
+          "displayText": "覚悟せよ…! 장군! (각오해라…!)",
+          "spokenText": "覚悟せよ！将軍！",
+          "durationSec": 2.95,
+          "sizeBytes": 24100
+        },
+        "munggun": {
+          "label": "멍군",
+          "file": "samurai_munggun.mp3",
+          "displayText": "甘いな! (무르군! 그 정도냐!)",
+          "spokenText": "甘いな！その程度か！",
+          "durationSec": 3.117,
+          "sizeBytes": 25565
+        },
+        "mate": {
+          "label": "외통수",
+          "file": "samurai_mate.mp3",
+          "displayText": "一閃…! 승부는 끝났다!",
+          "spokenText": "一閃！勝負ありだ！",
+          "durationSec": 5.302,
+          "sizeBytes": 42907
+        }
+      }
+    }
+  ],
+  "files": [
+    {
+      "avatarId": "kim_yeonggam",
+      "name": "김영감",
+      "kind": "check",
+      "label": "장군",
+      "file": "kim_yeonggam_check.mp3",
+      "displayText": "허허~ 장군일세! 잘 봐두게!",
+      "spokenText": "허허, 장군일세! 잘 봐 두게.",
+      "durationSec": 3.189,
+      "sizeBytes": 26195,
+      "sha256": "07931f270b6907f9ef5e6298931855d81456706ffc24a3e8dff5ae19b3d1479c"
+    },
+    {
+      "avatarId": "kim_yeonggam",
+      "name": "김영감",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "kim_yeonggam_munggun.mp3",
+      "displayText": "에이~ 그 정도론 어림없네! 멍군!",
+      "spokenText": "에이, 그 정도론 어림없네! 멍군!",
+      "durationSec": 2.787,
+      "sizeBytes": 22853,
+      "sha256": "6db94e89d1ad0d7a91b1efd26e49861b0b16fea7bab7525b5495403c17d4556d"
+    },
+    {
+      "avatarId": "kim_yeonggam",
+      "name": "김영감",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "kim_yeonggam_mate.mp3",
+      "displayText": "외통수일세! 허허, 됐네 됐어!",
+      "spokenText": "외통수일세! 허허, 됐네 됐어.",
+      "durationSec": 3.53,
+      "sizeBytes": 28911,
+      "sha256": "168a3e1249e3358e5510e90dade665c44cff76cd6bbcbbe403b807b0a32d6053"
+    },
+    {
+      "avatarId": "park_halmae",
+      "name": "박할매",
+      "kind": "check",
+      "label": "장군",
+      "file": "park_halmae_check.mp3",
+      "displayText": "아이구~ 장군이야~ 밥은 먹고 뒀어?",
+      "spokenText": "아이구, 장군이야. 밥은 먹고 뒀어?",
+      "durationSec": 3.776,
+      "sizeBytes": 30792,
+      "sha256": "196516b5c1b3c5a8ab37ac2014978016e2609cbdd1014aa98928d293aa8412e9"
+    },
+    {
+      "avatarId": "park_halmae",
+      "name": "박할매",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "park_halmae_munggun.mp3",
+      "displayText": "어림도 없다~ 멍군!",
+      "spokenText": "어림도 없다, 멍군!",
+      "durationSec": 1.837,
+      "sizeBytes": 15329,
+      "sha256": "5d55bb86fcccc7e590716ee477c37e478bedbf1e79d65b8f80a3a2e580adf2b4"
+    },
+    {
+      "avatarId": "park_halmae",
+      "name": "박할매",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "park_halmae_mate.mp3",
+      "displayText": "외통수야~ 밥은 먹었니?",
+      "spokenText": "외통수야. 밥은 먹었니?",
+      "durationSec": 2.285,
+      "sizeBytes": 18879,
+      "sha256": "c269d622e3ebe5a945cd1210851cfae21f34789cf0d47dc06e0c04331c8fecca"
+    },
+    {
+      "avatarId": "choi_hunsu",
+      "name": "훈수왕 최씨",
+      "kind": "check",
+      "label": "장군",
+      "file": "choi_hunsu_check.mp3",
+      "displayText": "아 거기 두면 안 되는데~ 장군!",
+      "spokenText": "아, 거기 두면 안 되는데! 장군!",
+      "durationSec": 3.323,
+      "sizeBytes": 27238,
+      "sha256": "8418803edd09a52a3470f8a51c98a273a75e26123f27edde000edc9de0c7e616"
+    },
+    {
+      "avatarId": "choi_hunsu",
+      "name": "훈수왕 최씨",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "choi_hunsu_munggun.mp3",
+      "displayText": "훗, 다 읽고 있지~ 멍군!",
+      "spokenText": "훗, 다 읽고 있지. 멍군!",
+      "durationSec": 2.843,
+      "sizeBytes": 23269,
+      "sha256": "3a1fb954dc1a8e3b43bd5e47b5a5070d16dfc06080993ced8588e79f9ccadadc"
+    },
+    {
+      "avatarId": "choi_hunsu",
+      "name": "훈수왕 최씨",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "choi_hunsu_mate.mp3",
+      "displayText": "거봐, 내가 뭐랬어~ 외통수!",
+      "spokenText": "거봐, 내가 뭐랬어? 외통수!",
+      "durationSec": 2.458,
+      "sizeBytes": 20341,
+      "sha256": "5613cb4d9eca8b5f4d3263e930432f7811b8af188406b433f610207fa95a6d85"
+    },
+    {
+      "avatarId": "dongne_gosu",
+      "name": "동네 고수",
+      "kind": "check",
+      "label": "장군",
+      "file": "dongne_gosu_check.mp3",
+      "displayText": "장군! 이게 바로 실력 차이다!",
+      "spokenText": "장군! 이게 바로 실력 차이다!",
+      "durationSec": 3.053,
+      "sizeBytes": 24940,
+      "sha256": "190af66ac4f80c1179bed0d498023fea31b4c03b892f7ef4effb8f3710cf68df"
+    },
+    {
+      "avatarId": "dongne_gosu",
+      "name": "동네 고수",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "dongne_gosu_munggun.mp3",
+      "displayText": "간지럽네~ 멍군!",
+      "spokenText": "간지럽네. 멍군!",
+      "durationSec": 2.506,
+      "sizeBytes": 20554,
+      "sha256": "b1d56532d74e9576acfb13190d0432e2fed879dbee2823ebc07cf98b089958fa"
+    },
+    {
+      "avatarId": "dongne_gosu",
+      "name": "동네 고수",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "dongne_gosu_mate.mp3",
+      "displayText": "외통수! 동네에서 이길 사람 없어!",
+      "spokenText": "외통수! 동네에서 이길 사람 없어!",
+      "durationSec": 2.493,
+      "sizeBytes": 20551,
+      "sha256": "94234ccfa0dfd3fcaecafbc79682df5acdd1d9c0cd95f57ad04bac9027bf107b"
+    },
+    {
+      "avatarId": "cheongnyeon",
+      "name": "청년 도전자",
+      "kind": "check",
+      "label": "장군",
+      "file": "cheongnyeon_check.mp3",
+      "displayText": "오케이 장군! 멘탈 잡으세요~",
+      "spokenText": "오케이, 장군! 멘탈 잡으세요!",
+      "durationSec": 1.758,
+      "sizeBytes": 14700,
+      "sha256": "2b417d8ccd569dacfc528722424856cf54c10ab831dfe31b654a9b9a35bc0c6d"
+    },
+    {
+      "avatarId": "cheongnyeon",
+      "name": "청년 도전자",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "cheongnyeon_munggun.mp3",
+      "displayText": "나이스~ 바로 멍군!",
+      "spokenText": "나이스! 바로 멍군!",
+      "durationSec": 1.699,
+      "sizeBytes": 14284,
+      "sha256": "1b7c7822c63a80bc5e623919c5eebf91f54e3bda4a14470f462cd96e05834734"
+    },
+    {
+      "avatarId": "cheongnyeon",
+      "name": "청년 도전자",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "cheongnyeon_mate.mp3",
+      "displayText": "외통수! gg~",
+      "spokenText": "외통수! 지지!",
+      "durationSec": 1.493,
+      "sizeBytes": 12609,
+      "sha256": "2d299ff197580620bca581bec57824a81649c848523895457114383bd31b0f31"
+    },
+    {
+      "avatarId": "hwallyeok_imo",
+      "name": "활력 이모",
+      "kind": "check",
+      "label": "장군",
+      "file": "hwallyeok_imo_check.mp3",
+      "displayText": "어이구 장군이야~ 피로회복 한 병 할래?",
+      "spokenText": "어이구, 장군이야! 피로 회복 한 병 할래?",
+      "durationSec": 2.883,
+      "sizeBytes": 23688,
+      "sha256": "44243b9c2a93d490a8f06cbf2746ddbf9eeaf8f45a4a74fd5702f2792ef44dc5"
+    },
+    {
+      "avatarId": "hwallyeok_imo",
+      "name": "활력 이모",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "hwallyeok_imo_munggun.mp3",
+      "displayText": "끄떡없어~ 멍군!",
+      "spokenText": "끄떡없어! 멍군!",
+      "durationSec": 2.053,
+      "sizeBytes": 17003,
+      "sha256": "ca64463bb9257a073e515f8039370108ca98313f07d26d4e1ef4f22e65934d28"
+    },
+    {
+      "avatarId": "hwallyeok_imo",
+      "name": "활력 이모",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "hwallyeok_imo_mate.mp3",
+      "displayText": "외통수~ 원기회복 한 병 하자!",
+      "spokenText": "외통수! 원기 회복 한 병 하자!",
+      "durationSec": 2.474,
+      "sizeBytes": 20344,
+      "sha256": "0213dc568cdb679a77b5ed9a3846a9c12f42108a3e7c1f3782a2d610e186ba2b"
+    },
+    {
+      "avatarId": "tapgol_seonsin",
+      "name": "탑골 신선",
+      "kind": "check",
+      "label": "장군",
+      "file": "tapgol_seonsin_check.mp3",
+      "displayText": "천기가 보인다~ 장군이로다!",
+      "spokenText": "천기가 보인다. 장군이로다.",
+      "durationSec": 4.253,
+      "sizeBytes": 34556,
+      "sha256": "d167764fab6ecc007ea263e965e49483581c8f2ad4b5d3ed036e1ac5558046af"
+    },
+    {
+      "avatarId": "tapgol_seonsin",
+      "name": "탑골 신선",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "tapgol_seonsin_munggun.mp3",
+      "displayText": "허상일 뿐! 멍군!",
+      "spokenText": "허상일 뿐! 멍군!",
+      "durationSec": 2.455,
+      "sizeBytes": 20139,
+      "sha256": "19c4a51be1699f536c22a1ae7712bdecafea33c74867d19e494eba6cd09f5e25"
+    },
+    {
+      "avatarId": "tapgol_seonsin",
+      "name": "탑골 신선",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "tapgol_seonsin_mate.mp3",
+      "displayText": "천기가 말한다, 외통수로다!",
+      "spokenText": "천기가 말한다, 외통수로다!",
+      "durationSec": 4.332,
+      "sizeBytes": 35182,
+      "sha256": "dfc9af5101535be9d6822c01b5c61963232c173ea386427d9ea6e4ac5a7807ab"
+    },
+    {
+      "avatarId": "pojangmacha_chonggak",
+      "name": "포장마차 총각",
+      "kind": "check",
+      "label": "장군",
+      "file": "pojangmacha_chonggak_check.mp3",
+      "displayText": "장군 나갑니다~ 뜨끈하죠?",
+      "spokenText": "장군 나갑니다! 뜨끈하죠?",
+      "durationSec": 1.993,
+      "sizeBytes": 16590,
+      "sha256": "50c060441b759a1634f975d73240850d10d6fe941f07fd38074342c80be14e21"
+    },
+    {
+      "avatarId": "pojangmacha_chonggak",
+      "name": "포장마차 총각",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "pojangmacha_chonggak_munggun.mp3",
+      "displayText": "국물도 없다~ 멍군!",
+      "spokenText": "국물도 없다! 멍군!",
+      "durationSec": 1.749,
+      "sizeBytes": 14502,
+      "sha256": "62060136a773a7472f7a9232ccb267ae1b0cafb37cf7e3f331803f9f00da958e"
+    },
+    {
+      "avatarId": "pojangmacha_chonggak",
+      "name": "포장마차 총각",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "pojangmacha_chonggak_mate.mp3",
+      "displayText": "외통수! 오늘 국물은 내가 낸다!",
+      "spokenText": "외통수! 오늘 국물은 내가 낸다!",
+      "durationSec": 2.431,
+      "sizeBytes": 20142,
+      "sha256": "4a07acd6f73bd342bdb7fe7c8e57d41201a7042e76ecd1313103a0b5847556a3"
+    },
+    {
+      "avatarId": "dongne_nyang",
+      "name": "동네 냥이",
+      "kind": "check",
+      "label": "장군",
+      "file": "dongne_nyang_check.mp3",
+      "displayText": "냐옹~ 장군이다냥!",
+      "spokenText": "냐옹! 장군이다냥!",
+      "durationSec": 2.191,
+      "sizeBytes": 18045,
+      "sha256": "ebbaf5d309ce82d2d32d47ff8b76f7b7b2aecbe3260d8e8caab34fa119008632"
+    },
+    {
+      "avatarId": "dongne_nyang",
+      "name": "동네 냥이",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "dongne_nyang_munggun.mp3",
+      "displayText": "안 통한다냥~ 멍군!",
+      "spokenText": "안 통한다냥. 멍군!",
+      "durationSec": 1.739,
+      "sizeBytes": 14494,
+      "sha256": "bf299c42391cb5ede51af4fe78e9e5e7dc6145bb32d9cc3680c0e7dba416f509"
+    },
+    {
+      "avatarId": "dongne_nyang",
+      "name": "동네 냥이",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "dongne_nyang_mate.mp3",
+      "displayText": "외통수다냥~ 츄르 준비해라냥!",
+      "spokenText": "외통수다냥! 츄르 준비해라냥!",
+      "durationSec": 2.327,
+      "sizeBytes": 19298,
+      "sha256": "e50e07ca27a941484b24a5c80470d5470d9e98b0e6350903a68c90e60bf5f991"
+    },
+    {
+      "avatarId": "legend_9dan",
+      "name": "전설의 9단",
+      "kind": "check",
+      "label": "장군",
+      "file": "legend_9dan_check.mp3",
+      "displayText": "장군. 이미 세 수 앞에 끝났다.",
+      "spokenText": "장군. 이미 세 수 앞에 끝났다.",
+      "durationSec": 2.907,
+      "sizeBytes": 23895,
+      "sha256": "ea8a16fc6f6ca577eebc0d89f14cdec7d0324271d7033fd3b069356b662ce8b3"
+    },
+    {
+      "avatarId": "legend_9dan",
+      "name": "전설의 9단",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "legend_9dan_munggun.mp3",
+      "displayText": "그 수가 최선인가? 멍군.",
+      "spokenText": "그 수가 최선인가? 멍군.",
+      "durationSec": 2.794,
+      "sizeBytes": 22852,
+      "sha256": "fa8e8f2aa1014b2300e4e973871a3e1cc9bc9c57c8ce1b1102db49c831e34780"
+    },
+    {
+      "avatarId": "legend_9dan",
+      "name": "전설의 9단",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "legend_9dan_mate.mp3",
+      "displayText": "끝났다. 외통수다.",
+      "spokenText": "끝났다. 외통수다.",
+      "durationSec": 2.017,
+      "sizeBytes": 16789,
+      "sha256": "e4afc75f922837d089b676a0aaa6b097461604f7d113f73949e39644c6504396"
+    },
+    {
+      "avatarId": "guanyu",
+      "name": "관우",
+      "kind": "check",
+      "label": "장군",
+      "file": "guanyu_check.mp3",
+      "displayText": "허허! 관우가 나간다, 장군!",
+      "spokenText": "허허! 관우가 나간다, 장군!",
+      "durationSec": 3.046,
+      "sizeBytes": 24935,
+      "sha256": "35c5f891cbfca7174c26af83b3e1d25949063555f56e83a7c219e975ff05fb41"
+    },
+    {
+      "avatarId": "guanyu",
+      "name": "관우",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "guanyu_munggun.mp3",
+      "displayText": "그 정도 수로 나를 막겠느냐, 멍군!",
+      "spokenText": "그 정도 수로 나를 막겠느냐, 멍군!",
+      "durationSec": 3.388,
+      "sizeBytes": 27654,
+      "sha256": "71a1ab508c2dd49cdca8ead20f2d7bc49212334460efad4e396691d861549175"
+    },
+    {
+      "avatarId": "guanyu",
+      "name": "관우",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "guanyu_mate.mp3",
+      "displayText": "청룡언월도가 승부를 갈랐다. 외통수!",
+      "spokenText": "청룡언월도가 승부를 갈랐다. 외통수!",
+      "durationSec": 3.883,
+      "sizeBytes": 31621,
+      "sha256": "37de5dd972012a482db8f69dfd27b1187e80440a2dd6dbb50df38107d3b27d75"
+    },
+    {
+      "avatarId": "tapgol_red",
+      "name": "탑골 레드",
+      "kind": "check",
+      "label": "장군",
+      "file": "tapgol_red_check.mp3",
+      "displayText": "받아라! 정의의 필살, 장군!",
+      "spokenText": "받아라! 정의의 필살, 장군!",
+      "durationSec": 2.438,
+      "sizeBytes": 20133,
+      "sha256": "983f44dc1ee78313125904cd59be420099b0bd4d442981c3afcb3277bb340972"
+    },
+    {
+      "avatarId": "tapgol_red",
+      "name": "탑골 레드",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "tapgol_red_munggun.mp3",
+      "displayText": "어림없다! 이 한 수로 막아내겠다, 멍군!",
+      "spokenText": "어림없다! 이 한 수로 막아내겠다, 멍군!",
+      "durationSec": 2.933,
+      "sizeBytes": 24105,
+      "sha256": "3d24229a5b607b5a60128981ea40b9dfc16dd807e1642ae9d78c0dfb76e8a75e"
+    },
+    {
+      "avatarId": "tapgol_red",
+      "name": "탑골 레드",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "tapgol_red_mate.mp3",
+      "displayText": "임무 완료! 오늘도 평화는 지켜졌다, 외통수!",
+      "spokenText": "임무 완료! 오늘도 평화는 지켜졌다, 외통수!",
+      "durationSec": 3.276,
+      "sizeBytes": 26819,
+      "sha256": "12e8b57c17b227218a6ce96ba47deef4307f9c8b023b29b4d1979098d1969d50"
+    },
+    {
+      "avatarId": "amhaeng_eosa",
+      "name": "조선 암행어사",
+      "kind": "check",
+      "label": "장군",
+      "file": "amhaeng_eosa_check.mp3",
+      "displayText": "암행어사 출두요! 꼼짝 마라, 장군!",
+      "spokenText": "암행어사 출두요! 꼼짝 마라, 장군!",
+      "durationSec": 3.052,
+      "sizeBytes": 24941,
+      "sha256": "cdb5a38652fb3f38e6cfa7f1e3b304630b4e67e3fa4b3ce9718ee8e7e7b02871"
+    },
+    {
+      "avatarId": "amhaeng_eosa",
+      "name": "조선 암행어사",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "amhaeng_eosa_munggun.mp3",
+      "displayText": "어림도 없다! 명을 받들어 막아내겠다, 멍군!",
+      "spokenText": "어림도 없다! 명을 받들어 막아내겠다, 멍군!",
+      "durationSec": 4.513,
+      "sizeBytes": 36646,
+      "sha256": "d67915a25736373939916af6393d12a32da62982590905fe8d169180aa9cc1b6"
+    },
+    {
+      "avatarId": "amhaeng_eosa",
+      "name": "조선 암행어사",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "amhaeng_eosa_mate.mp3",
+      "displayText": "죄를 알렸다! 외통수로 심판한다!",
+      "spokenText": "죄를 알렸다! 외통수로 심판한다!",
+      "durationSec": 3.385,
+      "sizeBytes": 27657,
+      "sha256": "1bf020318e40c0bb3b35d6f57fd16110dc1c37cb0d75d2d2ae1e879afee22c7e"
+    },
+    {
+      "avatarId": "gumiho",
+      "name": "구미호 누님",
+      "kind": "check",
+      "label": "장군",
+      "file": "gumiho_check.mp3",
+      "displayText": "어머, 네 왕도 내 손안에 걸렸네? 장군!",
+      "spokenText": "어머, <short pause> 네 왕도 내 손안에 걸렸네? 장군!",
+      "durationSec": 5.325,
+      "sizeBytes": 43116,
+      "sha256": "c0f608573a559b6c8f99e5e96f3e0cb287b230195ce4b26e57b794209c19168a"
+    },
+    {
+      "avatarId": "gumiho",
+      "name": "구미호 누님",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "gumiho_munggun.mp3",
+      "displayText": "후훗, 그 정도 수론 못 잡지. 멍군!",
+      "spokenText": "후훗, <short pause> 그 정도 수론 못 잡지. 멍군!",
+      "durationSec": 4.524,
+      "sizeBytes": 36849,
+      "sha256": "e473a972b97567f7207c0d37c5cf0e8b9d2ed083ab816afdf57658df10b4ec19"
+    },
+    {
+      "avatarId": "gumiho",
+      "name": "구미호 누님",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "gumiho_mate.mp3",
+      "displayText": "잘 가, 홀려 버렸지 뭐야? 외통수!",
+      "spokenText": "잘 가, <short pause> 홀려 버렸지 뭐야? 외통수!",
+      "durationSec": 5.478,
+      "sizeBytes": 44369,
+      "sha256": "6c277c19ae34e7a33cf3a27e4e1975a9a674a92aac6724ab56afc6a9c710e57a"
+    },
+    {
+      "avatarId": "alien_king",
+      "name": "외계 장기왕",
+      "kind": "check",
+      "label": "장군",
+      "file": "alien_king_check.mp3",
+      "displayText": "지구인, 연산 완료. 항복하라, 장군.",
+      "spokenText": "[합성 외계어] 급상승/하강 워블 외계 통신 호출음",
+      "durationSec": 2.08,
+      "sizeBytes": 17207,
+      "sha256": "501b985d11de7cddd6f502d04359ceb5d1cbed90ce56bd5759599827853604d7"
+    },
+    {
+      "avatarId": "alien_king",
+      "name": "외계 장기왕",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "alien_king_munggun.mp3",
+      "displayText": "오차 범위 내다. 방어 완료, 멍군.",
+      "spokenText": "[합성 외계어] 방어 실드 튕김 삐뽀·워프 사운드",
+      "durationSec": 1.64,
+      "sizeBytes": 13656,
+      "sha256": "aefb43c8ed81d8dcce968009e1656b4f6f4c065ecad556f8c7f22b383537e67c"
+    },
+    {
+      "avatarId": "alien_king",
+      "name": "외계 장기왕",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "alien_king_mate.mp3",
+      "displayText": "시뮬레이션 종료. 지구 정복 완료, 외통수.",
+      "spokenText": "[합성 외계어] 모선 승리 신호 다중 화음 삐리리릭-둥!",
+      "durationSec": 2.88,
+      "sizeBytes": 23684,
+      "sha256": "91f418b796bdbdcd3c173dfe89ef872c1987904bec527ef7d0901010f8e7f719"
+    },
+    {
+      "avatarId": "tapgol_pink",
+      "name": "탑골 핑크",
+      "kind": "check",
+      "label": "장군",
+      "file": "tapgol_pink_check.mp3",
+      "displayText": "사랑과 정의로! 핑크 빔, 장군!",
+      "spokenText": "사랑과 정의로! 핑크 빔, 장군!",
+      "durationSec": 3.115,
+      "sizeBytes": 25567,
+      "sha256": "b7731fac0de4d237e11c4e00c143ba34fc473485bdba4f33ec56fae5c7773057"
+    },
+    {
+      "avatarId": "tapgol_pink",
+      "name": "탑골 핑크",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "tapgol_pink_munggun.mp3",
+      "displayText": "어림없죠! 핑크 실드 전개, 멍군!",
+      "spokenText": "어림없죠! 핑크 실드 전개, 멍군!",
+      "durationSec": 3.192,
+      "sizeBytes": 26196,
+      "sha256": "0ffe7c2f8ca33ad989f467d8e84c66382eb2c1ec953a01c5efd053f288ec71c4"
+    },
+    {
+      "avatarId": "tapgol_pink",
+      "name": "탑골 핑크",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "tapgol_pink_mate.mp3",
+      "displayText": "임무 완료! 오늘도 해피 엔딩, 외통수!",
+      "spokenText": "임무 완료! 오늘도 해피 엔딩, 외통수!",
+      "durationSec": 3.558,
+      "sizeBytes": 29119,
+      "sha256": "cdb386f598543c3f2544b208a93eef57ea0c600dd9a5a532dee821b587326626"
+    },
+    {
+      "avatarId": "tapgol_yellow",
+      "name": "탑골 옐로우",
+      "kind": "check",
+      "label": "장군",
+      "file": "tapgol_yellow_check.mp3",
+      "displayText": "번쩍! 옐로우 스파크, 장군!",
+      "spokenText": "번쩍! 옐로우 스파크, 장군!",
+      "durationSec": 2.457,
+      "sizeBytes": 20345,
+      "sha256": "b038d3acc7b76603e7e3df72ec2e4d9c05d1bcabef0d81d7b2e3edce4c0661c5"
+    },
+    {
+      "avatarId": "tapgol_yellow",
+      "name": "탑골 옐로우",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "tapgol_yellow_munggun.mp3",
+      "displayText": "못 뚫지! 빛의 방어벽, 멍군!",
+      "spokenText": "못 뚫지! 빛의 방어벽, 멍군!",
+      "durationSec": 3.027,
+      "sizeBytes": 24735,
+      "sha256": "16aefe846a196700fb5c0d664c9ac0a0b6ebb247288cc1dfcda7d6f04791e289"
+    },
+    {
+      "avatarId": "tapgol_yellow",
+      "name": "탑골 옐로우",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "tapgol_yellow_mate.mp3",
+      "displayText": "완벽 클리어! 다음 악당 나와라, 외통수!",
+      "spokenText": "완벽 클리어! 다음 악당 나와라, 외통수!",
+      "durationSec": 3.118,
+      "sizeBytes": 25568,
+      "sha256": "15ce43149acaab821bd59515b5bffc70e4c4f3083633f2751e9a89f221c2993e"
+    },
+    {
+      "avatarId": "zhuge_liang",
+      "name": "제갈량",
+      "kind": "check",
+      "label": "장군",
+      "file": "zhuge_liang_check.mp3",
+      "displayText": "만사구비, 지흠동풍! 장군이로다~",
+      "spokenText": "만사구비, 지흠동풍! 장군이로다.",
+      "durationSec": 5.087,
+      "sizeBytes": 41241,
+      "sha256": "e733d822b81bc96059ba7fb6906ac580b75714899b789dfb11d6b9a6d52e4edb"
+    },
+    {
+      "avatarId": "zhuge_liang",
+      "name": "제갈량",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "zhuge_liang_munggun.mp3",
+      "displayText": "그 정도 함정에 걸릴 줄 알았나? 멍군.",
+      "spokenText": "그 정도 함정에 걸릴 줄 알았나? 멍군.",
+      "durationSec": 3.773,
+      "sizeBytes": 30794,
+      "sha256": "3e023abd0618154c6118403b1edc4ee811968063ec0bf68dad24536209c6b420"
+    },
+    {
+      "avatarId": "zhuge_liang",
+      "name": "제갈량",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "zhuge_liang_mate.mp3",
+      "displayText": "승부는 세 수 전에 끝났어. 외통수.",
+      "spokenText": "승부는 세 수 전에 끝났어. 외통수.",
+      "durationSec": 4.681,
+      "sizeBytes": 38105,
+      "sha256": "37a93b0b2df9516de5916b65f3415acd730e619afde0264e6aa9f766cddae970"
+    },
+    {
+      "avatarId": "samurai",
+      "name": "흑염 사무라이",
+      "kind": "check",
+      "label": "장군",
+      "file": "samurai_check.mp3",
+      "displayText": "覚悟せよ…! 장군! (각오해라…!)",
+      "spokenText": "覚悟せよ！将軍！",
+      "durationSec": 2.95,
+      "sizeBytes": 24100,
+      "sha256": "ce23a8b1dec30f108c4a72f5aef4e58c4f042050aedf5d55640ce64e0a91fd07"
+    },
+    {
+      "avatarId": "samurai",
+      "name": "흑염 사무라이",
+      "kind": "munggun",
+      "label": "멍군",
+      "file": "samurai_munggun.mp3",
+      "displayText": "甘いな! (무르군! 그 정도냐!)",
+      "spokenText": "甘いな！その程度か！",
+      "durationSec": 3.117,
+      "sizeBytes": 25565,
+      "sha256": "48d033b1215784f440c74758cd7e8e79278fc5048f8aa7ff5db7d03df1115784"
+    },
+    {
+      "avatarId": "samurai",
+      "name": "흑염 사무라이",
+      "kind": "mate",
+      "label": "외통수",
+      "file": "samurai_mate.mp3",
+      "displayText": "一閃…! 승부는 끝났다!",
+      "spokenText": "一閃！勝負ありだ！",
+      "durationSec": 5.302,
+      "sizeBytes": 42907,
+      "sha256": "4a4f0b8e3c3ca7dcc92a27c9d38ff5310cd97b1374291c8690840f33224a510a"
+    }
+  ]
+}
