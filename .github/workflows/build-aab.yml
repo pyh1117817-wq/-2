@@ -102,7 +102,9 @@ jobs:
         id: artifact
         run: |
           TASK="${{ github.event.inputs.build_type || 'bundleRelease' }}"
-          if [ "$TASK" = "bundleRelease" ]; then DIR="android/app/build/outputs/bundle/release"; EXT="aab"; else DIR="android/app/build/outputs/apk/release"; EXT="apk"; fi
+          if [ "$TASK" = "bundleRelease" ]; then DIR="android/app/build/outputs/bundle/release"; EXT="aab";
+          elif [ "$TASK" = "assembleDebug" ]; then DIR="android/app/build/outputs/apk/debug"; EXT="apk";
+          else DIR="android/app/build/outputs/apk/release"; EXT="apk"; fi
           FILE=$(find "$DIR" -maxdepth 1 -type f -name "*.$EXT" 2>/dev/null | sort | head -n 1)
           if [ -z "$FILE" ]; then
             echo "::error::빌드 산출물을 찾지 못했습니다 ($DIR/*.$EXT)"
