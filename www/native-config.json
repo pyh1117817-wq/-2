@@ -1,9 +1,9 @@
 {
   "admob": {
-    "testMode": true,
-    "appId": "ca-app-pub-3940256099942544~3347511713",
-    "interstitialId": "ca-app-pub-3940256099942544/1033173712",
-    "rewardedId": "ca-app-pub-3940256099942544/5224354917"
+    "testMode": false,
+    "appId": "ca-app-pub-8582609890955316~1736342088",
+    "interstitialId": "ca-app-pub-8582609890955316/9710200871",
+    "rewardedId": "ca-app-pub-8582609890955316/5880911708"
   },
   "ads": {
     "interstitialEveryN": 2,
