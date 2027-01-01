@@ -15,6 +15,13 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 // 위 값이 없으면 서명 설정 없이 빌드 → unsigned release .aab 가 나옵니다.
 def keystorePath = System.getenv("KEYSTORE_FILE") ?: (project.findProperty("keystoreFile") ?: "")
 def hasReleaseKeystore = keystorePath && file(keystorePath).exists()
+// 빈 값(null 포함)이면 기본값으로 떨어뜨린다. Groovy 명령식(keyAlias (...).trim())은 setter 반환값에
+// trim()을 걸어 NPE가 나므로 미리 변수로 계산해 둔다.
+def envKeyAlias = System.getenv("KEY_ALIAS")
+def envKeyPassword = System.getenv("KEY_PASSWORD")
+def envStorePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
+def releaseKeyAlias = (envKeyAlias != null && envKeyAlias.trim().length() > 0) ? envKeyAlias.trim() : "upload"
+def releaseKeyPassword = (envKeyPassword != null && envKeyPassword.trim().length() > 0) ? envKeyPassword.trim() : envStorePassword
 
 android {
     namespace = "com.aiinvestment.tapgoljanggi"
@@ -35,9 +42,9 @@ android {
         if (hasReleaseKeystore) {
             release {
                 storeFile file(keystorePath)
-                storePassword System.getenv("KEYSTORE_PASSWORD") ?: ""
-                keyAlias (System.getenv("KEY_ALIAS") ?: "").trim() ?: "upload"
-                keyPassword (System.getenv("KEY_PASSWORD") ?: "").trim() ?: (System.getenv("KEYSTORE_PASSWORD") ?: "")
+                storePassword envStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
             }
         }
     }
