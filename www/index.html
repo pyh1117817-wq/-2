@@ -25,7 +25,6 @@
       </div>
       <div class="hero-actions">
         <button class="hero-icon-btn" id="btn-home-sound" aria-label="소리 켜기/끄기">🔊</button>
-        <button class="hero-icon-btn shop-fab" id="btn-shop" aria-label="상점">🛍</button>
       </div>
     </div>
     <div class="home-scroll">
@@ -88,7 +87,7 @@
           </button>
           <div class="online-row">
             <button class="online-invite" id="btn-online-create" aria-label="방 만들기 · 친구 초대">
-              <span class="oi-text"><b>🏠 방 만들기 · 친구 초대</b></span>
+              <span class="oi-text"><b>🏠 방 만들기</b></span>
               <span class="oi-go">›</span>
             </button>
             <input id="home-join-code" maxlength="6" placeholder="방 코드" autocomplete="off" aria-label="방 코드 6자리" />
@@ -96,25 +95,24 @@
           </div>
         </section>
 
-        <!-- 보조 모드: 슬림 3버튼 -->
+        <!-- 보조 모드: 슬림 2버튼 (AI 연습전 · 관전) -->
         <div class="sub-modes" id="sub-modes">
           <button class="sub-mode-btn" id="btn-ai-practice"><span>🤖 AI 연습전</span><small class="sub-mode-note">급수 미반영</small></button>
-          <button class="sub-mode-btn" id="btn-local">👥 2인 함께</button>
-          <button class="sub-mode-btn" id="btn-online-spectate">👀 관전</button>
+          <button class="sub-mode-btn" id="btn-online-spectate"><span>👀 관전</span><small class="sub-mode-note">진행 중인 대국 구경</small></button>
         </div>
 
-        <!-- 캐릭터 19종 미니 스트립 -->
-        <div class="char-strip" id="char-strip"></div>
+        <!-- (V11) 홈 캐릭터 19종 스트립 제거 — 하단 독 🎭 캐릭터 버튼에서 모달로 열람·장착 -->
 
-        <!-- 미니 독: 캐릭터 · 대사 · 스킨 -->
-        <div class="home-btn-row">
-          <button class="custom-voice-btn dock-chip" id="btn-char-select">🎭 캐릭터</button>
-          <button class="custom-voice-btn dock-chip" id="btn-custom-voice">🎤 도발 대사 <span class="mini-tag">₩1,500</span></button>
-          <button class="custom-voice-btn skin-btn dock-chip" id="btn-skins">🀄 스킨 <span class="mini-tag" id="skin-tag">전통 비자나무</span></button>
+        <!-- V10 프리미엄 독: 캐릭터 · 도발 대사 · 스킨 · 랭킹 · 상점 -->
+        <div class="home-btn-row dock-bar" id="home-dock">
+          <button class="custom-voice-btn dock-chip" id="btn-char-select"><span class="dock-ico">🎭</span><span class="dock-label">캐릭터</span></button>
+          <button class="custom-voice-btn dock-chip" id="btn-custom-voice"><span class="dock-ico">🎤</span><span class="dock-label">도발 대사</span><span class="mini-tag" id="voice-tag">₩1,500</span></button>
+          <button class="custom-voice-btn skin-btn dock-chip" id="btn-skins"><span class="dock-ico">🀄</span><span class="dock-label">스킨</span><span class="mini-tag" id="skin-tag">전통 비자나무</span></button>
+          <button class="custom-voice-btn dock-chip" id="btn-rank"><span class="dock-ico">🏆</span><span class="dock-label">랭킹</span></button>
+          <button class="hero-icon-btn dock-chip shop-dock" id="btn-shop" aria-label="상점"><span class="dock-ico">🛍</span><span class="dock-label">상점</span></button>
         </div>
 
-        <!-- 턴 시간: 하단 1줄 칩 (포진/차림 4종은 매칭 성사 직후·대국 시작 직전에 선택) -->
-        <div class="timer-opts" id="timer-opts"></div>
+        <!-- (V12) 턴 시간 칩 제거 — 방 만들기·AI 연습전 모달과 포진 선택 화면에서 선택 -->
       </div>
     </div>
   </section>
@@ -139,17 +137,41 @@
         <div class="section-head"><h2>👀 진행 중인 대국 관전</h2><button class="ghost-btn small" id="btn-refresh-spec">↻ 새로고침</button></div>
         <div id="spec-list" class="spec-list"><div class="empty-note">불러오는 중…</div></div>
       </div>
-      <div id="waiting-panel" class="waiting-panel hidden">
-        <div class="waiting-title">상대를 기다리는 중<span class="dots">…</span></div>
-        <div class="room-code" id="waiting-code">------</div>
-        <div class="invite-row">
-          <button class="invite-btn" id="btn-invite-share">📤 친구 초대 (카톡·문자 공유)</button>
+    </div>
+    <!-- 🏠 방 대기실 — 방을 만들면 즉시 이 전체 화면 대기방으로 입장 (스크롤 없이 코드·비밀번호·초대 버튼) -->
+    <div id="waiting-panel" class="waiting-overlay hidden">
+      <div class="waiting-card" id="waiting-card">
+        <div class="waiting-head">
+          <span class="waiting-kicker" id="waiting-kicker">🏠 방 대기실</span>
+          <div class="waiting-title">상대를 기다리는 중<span class="dots">…</span></div>
+        </div>
+        <div class="waiting-room-info">
+          <div class="waiting-code-row">
+            <span class="waiting-code-label">방 코드</span>
+            <div class="room-code" id="waiting-code">------</div>
+          </div>
+          <div class="waiting-pass-row" id="waiting-pass-row"></div>
+        </div>
+        <div class="waiting-seats">
+          <div class="waiting-seat me" id="waiting-seat-me"></div>
+          <span class="waiting-vs">VS</span>
+          <div class="waiting-seat opp empty" id="waiting-seat-opp">
+            <div class="seat-avatar empty"><span>?</span></div>
+            <div class="seat-info"><b class="seat-nick">상대 자리</b><span class="seat-meta">입장 대기 중<i class="waiting-dots">…</i></span></div>
+          </div>
+        </div>
+        <div class="waiting-board-wrap">
+          <div class="waiting-board" id="waiting-board" aria-hidden="true"></div>
+          <div class="waiting-board-cap">포진은 매칭 성사 후 10초 안에 고릅니다</div>
+        </div>
+        <div class="invite-row waiting-invite-row">
+          <button class="invite-btn" id="btn-invite-share">📤 친구 초대 (카톡·문자)</button>
           <button class="invite-btn" id="btn-copy-link">🔗 링크 복사</button>
+          <button class="invite-btn sms" id="btn-copy-code">📋 코드만 복사</button>
           <a class="invite-btn sms" id="btn-send-sms" href="#">💬 문자 보내기</a>
         </div>
-        <button class="ghost-btn" id="btn-copy-code">📋 코드만 복사</button>
         <div class="waiting-sub" id="waiting-sub">방 코드나 초대 링크를 알려 주면 상대가 입장합니다</div>
-        <button class="ghost-btn danger" id="btn-cancel-wait">대기 취소</button>
+        <button class="ghost-btn danger waiting-leave" id="btn-cancel-wait">🚪 방 나가기 (대기 취소)</button>
       </div>
     </div>
   </section>
@@ -217,7 +239,10 @@
   </section>
 
   <div id="modal-root" class="modal-root hidden"></div>
+  <div class="leave-banner" id="leave-banner" role="status" aria-live="polite"></div>
   <div class="toast" id="toast"></div>
+  <!-- 첫 화면(홈·대기실) BGM — 미디엄 템포 가야금·대금·장구 퓨전 인스트루멘털 (src/bgm.js가 제어) -->
+  <audio id="bgm-audio" src="./assets/bgm/tapgol_lobby_bgm.mp3" loop preload="auto" aria-hidden="true"></audio>
 </div>
 <!-- [android-native] Capacitor + AdMob + Google Play Billing 브리지 (scripts/prepare-www.mjs 자동 삽입) -->
 <script src="./vendor/capacitor.js"></script>

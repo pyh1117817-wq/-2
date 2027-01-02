@@ -85,8 +85,7 @@ let mainJs = readFileSync(mainPath, 'utf8');
 const patches = [
   {
     name: '네이티브 헬퍼 함수 주입',
-    find: `// ══════════════════════════ 전면 광고 ══════════════════════════
-function adFreeActive() { return isAdFree() || lsGet(VIP_KEY) === '1'; }`,
+    find: `function adFreeActive() { return isAdFree() || lsGet(VIP_KEY) === '1'; }`,
     replace: `// ── [android-native] Capacitor AdMob + Google Play Billing 브리지 연결 (www/native/native-bridge.js) ──
 // 일반 웹(dist/·surge)에서는 window.__TAPGOL_NATIVE__ 가 없어 모든 헬퍼가 기존 동작으로 폴백합니다.
 function __nativeAdsApi() { return (typeof window !== 'undefined' && window.__TAPGOL_NATIVE_ADS__) ? window.__TAPGOL_NATIVE_ADS__ : null; }
@@ -102,22 +101,24 @@ function __nativeBuy(key, label) {
   return true;
 }
 
-// ══════════════════════════ 전면 광고 ══════════════════════════
 function adFreeActive() { return isAdFree() || lsGet(VIP_KEY) === '1'; }`,
   },
   {
     name: '전면 광고 오버레이 → AdMob 전면광고 우선 (실패 시 기존 오버레이 폴백)',
-    find: `function showAdOverlay(onDone) {
+    find: `function showAdOverlay() {
   if ($('ad-overlay')) return;`,
-    replace: `function showAdOverlay(onDone) {
+    replace: `function showAdOverlay() {
   const __na = __nativeAdsApi();
   if (__na && typeof __na.showInterstitial === 'function' && !window.__tapgolAdFallback) {
     window.__tapgolAdFallback = true;
     Promise.resolve(__na.showInterstitial()).then((r) => {
+      if (r && r.shown) { window.__tapgolAdFallback = false; return; }
+      showAdOverlay(); // 네이티브 광고 실패 → 기존 3초 오버레이로 폴백 (플래그 유지로 재진입 방지)
       window.__tapgolAdFallback = false;
-      if (r && r.shown) { onDone && onDone(); return; }
-      showAdOverlay(onDone); // 네이티브 광고 실패 → 기존 3초 오버레이로 폴백
-    }).catch(() => { window.__tapgolAdFallback = false; showAdOverlay(onDone); });
+    }).catch(() => {
+      showAdOverlay();
+      window.__tapgolAdFallback = false;
+    });
     return;
   }
   if ($('ad-overlay')) return;`,
@@ -238,6 +239,16 @@ function adFreeActive() { return isAdFree() || lsGet(VIP_KEY) === '1'; }`,
     else if (__pKey === 'adfree' || __pKey === 'vip' || __pKey === 'voice' || __pKey === 'hiddenpack' || __pKey === 'hiddenallpack') { if (__nativeBuy(__pKey, __label)) return; }
     toast(\`Google Play 결제는 연동 예정이에요 (\${__label})\`);
   }));`,
+  },
+  {
+    name: '훈수 5회 구매 버튼(#mh-buy5) → 네이티브 결제',
+    find: `  $('mh-buy5').onclick = () => toast('Google Play 결제는 연동 예정이에요 (훈수 5회 ₩1,100)');`,
+    replace: `  $('mh-buy5').onclick = () => { if (__nativeBuy('hunsu:5', '훈수 5회')) return; toast('Google Play 결제는 연동 예정이에요 (훈수 5회 ₩1,100)'); };`,
+  },
+  {
+    name: '훈수 25회 구매 버튼(#mh-buy25) → 네이티브 결제',
+    find: `  $('mh-buy25').onclick = () => toast('Google Play 결제는 연동 예정이에요 (훈수 25회 ₩3,900)');`,
+    replace: `  $('mh-buy25').onclick = () => { if (__nativeBuy('hunsu:25', '훈수 25회')) return; toast('Google Play 결제는 연동 예정이에요 (훈수 25회 ₩3,900)'); };`,
   },
 ];
 

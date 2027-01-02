@@ -1,14 +1,18 @@
 {
   "name": "탑골 장기왕 : 진짜 장기의 시작",
-  "builtAt": "2027-01-01T06:51:24.670Z",
+  "builtAt": "2027-01-02T10:20:58.391Z",
   "assets": {
     "art": {
-      "count": 21,
-      "bytes": 1260383
+      "count": 33,
+      "bytes": 1392771
     },
     "voices": {
       "count": 58,
       "bytes": 1472856
+    },
+    "bgm": {
+      "count": 1,
+      "bytes": 902835
     }
   }
 }

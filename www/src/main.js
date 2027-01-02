@@ -23,7 +23,9 @@ import {
   expireRoom, sendMessage, getMessages, sendReport, createRealtime,
   findPlayingRooms, getRecentHunsu,
   findNickname, registerNickname, findNicknameInRooms,
+  SUPABASE_URL, SUPABASE_ANON_KEY,
 } from './supabase.js';
+import { setBgmScene, setBgmMuted, setBgmHidden, getBgmState } from './bgm.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -40,7 +42,18 @@ const AD_FREE_KEY = 'janggi_ad_free';
 const VIP_KEY = 'janggi_vip';
 const MUTE_KEY = 'tapgol_janggi_muted_v1';
 const NICK_TICKET_KEY = 'janggi_nick_change_tickets'; // 닉네임 변경권(₩4,900) 보유 개수
+const CHAR_LOCK_KEY = 'tapgol_janggi_char_lock_v1';   // 처음 고른 무료 기본 캐릭터 영구 잠금 { avatar, at }
 const NICK_RE = /^[가-힣a-zA-Z0-9]{2,12}$/;             // 닉네임 규칙: 한글·영문·숫자 2~12자 (서버 RLS와 동일)
+// 진행 중 대국 자동 복귀 세션(V13) — 온라인 1:1·봇 폴백 / AI 연습전
+const SESSION_KEY = 'tapgol_janggi_active_session_v1';
+const LOCAL_SESSION_KEY = 'tapgol_janggi_active_local_v1';
+
+/** 처음 고른 무료 기본 캐릭터 잠금 — 한 번 확정하면 다른 무료 캐릭터로는 바꿀 수 없다(유료 히든은 자유) */
+function getCharLock() {
+  try { const d = JSON.parse(localStorage.getItem(CHAR_LOCK_KEY) || 'null'); return d && typeof d.avatar === 'string' ? d : null; } catch { return null; }
+}
+function isCharLocked() { return !!getCharLock(); }
+function setCharLock(avatar) { try { localStorage.setItem(CHAR_LOCK_KEY, JSON.stringify({ avatar, at: new Date().toISOString(), locked: true })); } catch { /* ignore */ } }
 
 function lsGet(k, def = null) { try { const v = localStorage.getItem(k); return v == null ? def : v; } catch { return def; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } }
@@ -118,12 +131,26 @@ function myTimerSec() {
   return [0, 30, 45, 60].includes(v) ? v : 45;
 }
 function renderTimerOpts() {
-  const host = $('timer-opts'); if (!host) return;
+  const host = $('timer-opts'); if (!host) return; // V12: 홈 턴 시간 칩 제거 → 모달·포진 선택 화면에서 선택
   const cur = myTimerSec();
   host.innerHTML = TIMER_OPTS.map((o) => `<button class="timer-opt ${cur === o.v ? 'selected' : ''}" data-sec="${o.v}">${o.label}</button>`).join('');
   host.querySelectorAll('.timer-opt').forEach((b) => b.addEventListener('click', () => {
     lsSet(TIMER_KEY, b.dataset.sec); Audio.playSelect(); renderTimerOpts();
-    toast(b.dataset.sec === '0' ? '턴 시간 무제한 (AI 연습용)' : `턴 시간 ${b.dataset.sec}초로 설정했어요`);
+    toast(b.dataset.sec === '0' ? '턴 시간 무제한' : `턴 시간 ${b.dataset.sec}초로 설정했어요`);
+  }));
+}
+function timerLabel(v) { const o = TIMER_OPTS.find((x) => x.v === v); return o ? o.label : `${v}초`; }
+function isTimerOpt(v) { return [0, 30, 45, 60].includes(v); }
+/** 모달·셋업용 턴 시간 4칩 (30초/45초/60초/무제한) */
+function timerChipsHTML(cur, attr = '') {
+  return `<div class="timer-opts timer-chips" ${attr}>${TIMER_OPTS.map((o) => `<button type="button" class="timer-opt ${cur === o.v ? 'selected' : ''}" data-sec="${o.v}">${o.label}</button>`).join('')}</div>`;
+}
+/** 모달 안 단독 턴 시간 칩: 클릭 즉시 내 설정(TIMER_KEY)에 저장 */
+function bindModalTimerChips(root) {
+  if (!root) return;
+  root.querySelectorAll('[data-modal-timer] .timer-opt').forEach((b) => b.addEventListener('click', () => {
+    lsSet(TIMER_KEY, b.dataset.sec); Audio.playSelect();
+    b.parentElement.querySelectorAll('.timer-opt').forEach((x) => x.classList.toggle('selected', x === b));
   }));
 }
 
@@ -187,7 +214,7 @@ function renderHome() {
   renderTimerOpts();
   updateNickUI();
   const cv = $('btn-custom-voice');
-  cv.innerHTML = `🎤 도발 대사 <span class="mini-tag ${isVoiceUnlocked() ? 'on' : ''}">${isVoiceUnlocked() ? '사용 중' : '₩1,500'}</span>`;
+  cv.innerHTML = `<span class="dock-ico">🎤</span><span class="dock-label">도발 대사</span><span class="mini-tag ${isVoiceUnlocked() ? 'on' : ''}" id="voice-tag">${isVoiceUnlocked() ? '사용 중' : '₩1,500'}</span>`;
   const st = $('skin-tag');
   if (st) {
     const sk = skinById(mySkin());
@@ -322,8 +349,98 @@ function openAttendanceModal() {
   };
 }
 
+/** 🏆 내 랭킹 모달 — 현재 급수·포인트·전적·급수 사다리(18급 → 9단)를 한 장의 프리미엄 카드로 */
+function openRankModal() {
+  const r = S.rank;
+  const lv = r.level;
+  const total = r.wins + r.losses + r.draws;
+  const winRate = total ? Math.round((r.wins / total) * 100) : 0;
+  const label = rankName(lv);
+  const nextLabel = nextRankName(lv);
+  const pct = lv >= MAX_LEVEL ? 100 : r.points;
+  const ladder = Array.from({ length: MAX_LEVEL + 1 }, (_, i) => {
+    const isCur = i === lv;
+    const isPast = i < lv;
+    return `<span class="ladder-step ${isCur ? 'cur' : ''} ${isPast ? 'past' : ''}" data-lv="${i}">${rankName(i)}</span>`;
+  }).join('');
+  openModal(`<div class="modal-card rank-card" id="modal-rank">
+    <button class="modal-close" id="mrk-close">✕</button>
+    <h3 class="modal-title">🏆 내 랭킹</h3>
+    <p class="modal-sub">급수는 오직 온라인 1:1 대전 결과에서만 오르내려요 · AI 연습전·로컬 2인은 반영되지 않아요</p>
+    <div class="rank-hero">
+      <div class="rank-hero-seal ${lv >= 18 ? 'dan' : ''}">${esc(label)}</div>
+      <div class="rank-hero-info">
+        <b class="rank-hero-name">${esc(S.profile.nickname || '닉네임 없음')}</b>
+        <span class="rank-hero-sub">${lv >= MAX_LEVEL ? '9단 · 최고 급수 달성!' : `다음 ${esc(nextLabel)}까지 ${100 - r.points}pt`}</span>
+      </div>
+    </div>
+    <div class="rank-card-gauge">
+      <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+      <div class="rr-labels"><span>${esc(label)} ${lv >= MAX_LEVEL ? 'MAX' : r.points + 'pt'}</span><span>${lv >= MAX_LEVEL ? '최고 급수' : esc(nextLabel || '')}</span></div>
+    </div>
+    <div class="rank-stats">
+      <div class="rank-stat"><span>승</span><b>${r.wins}</b></div>
+      <div class="rank-stat"><span>패</span><b>${r.losses}</b></div>
+      <div class="rank-stat"><span>무</span><b>${r.draws}</b></div>
+      <div class="rank-stat"><span>승률</span><b>${total ? winRate + '%' : '—'}</b></div>
+    </div>
+    <div class="rank-ladder-cap">급수 사다리 <small>18급 → 1급 → 9단</small></div>
+    <div class="rank-ladder">${ladder}</div>
+    <div class="btn-row"><button class="btn primary" id="mrk-ok">확인</button></div>
+  </div>`);
+  $('mrk-close').onclick = closeModal;
+  $('mrk-ok').onclick = closeModal;
+}
+
+// ── 무료 기본 캐릭터 최초 선택 확인 팝업(1회 고르면 영구 잠금) ──
+function openFreeCharConfirmModal(c, { onDone = null } = {}) {
+  openModal(`<div class="modal-card free-char-confirm-card" id="modal-free-char-confirm">
+    <button class="modal-close" id="fcc-close">✕</button>
+    <h3 class="modal-title">🔒 기본 캐릭터 확정</h3>
+    <p class="modal-sub">한 번 선택한 무료 캐릭터는 변경할 수 없어요.<br>이 캐릭터로 시작할까요?</p>
+    <div class="fcc-char">
+      <div class="avatar-frame aura">${avatarImg(c.id, { alt: '' })}</div>
+      <div class="fcc-info"><b>${esc(c.name)}</b><span>${esc(c.desc)}</span></div>
+    </div>
+    <div class="nick-warn">⚠️ 무료 기본 캐릭터 5종 중 <b>1종만</b> 고를 수 있고, 바꿀 수 없어요.<br><span>결제·해금한 히든 캐릭터는 언제든 자유롭게 바꿀 수 있어요.</span></div>
+    <div class="btn-row"><button class="btn" id="fcc-cancel">취소</button><button class="btn green" id="fcc-ok">이 캐릭터로 시작</button></div>
+  </div>`);
+  $('fcc-close').onclick = closeModal; $('fcc-cancel').onclick = closeModal;
+  $('fcc-ok').onclick = () => {
+    setCharLock(c.id);
+    S.profile.avatar = c.id; saveProfile(S.profile);
+    Audio.playSelect(); closeModal(); renderHome();
+    toast(`🔒 기본 캐릭터 ‘${c.name}’ 확정! 이제 바꿀 수 없어요`);
+    if (onDone) onDone('locked');
+  };
+}
+
+/** 캐릭터 장착 공통 처리 — 유료(히든)는 자유 변경, 무료 기본은 처음 1회 확인 후 잠금, 다른 무료는 차단 */
+function selectAvatarFlow(id) {
+  const c = characterById(id);
+  if (c.hidden) {
+    if (!isUnlocked(id)) { openCharModal(c); return 'locked-modal'; }
+    S.profile.avatar = id; saveProfile(S.profile); Audio.playSelect(); renderHome();
+    return 'changed';
+  }
+  const lock = getCharLock();
+  if (lock) {
+    if (lock.avatar === id) {
+      S.profile.avatar = id; saveProfile(S.profile); Audio.playSelect(); renderHome();
+      return 'same';
+    }
+    Audio.playSelect();
+    toast('🔒 기본 캐릭터는 변경할 수 없어요. 히든 캐릭터를 해금해 보세요!');
+    return 'blocked';
+  }
+  openFreeCharConfirmModal(c);
+  return 'confirm';
+}
+
 function renderCharStrip() {
   const strip = $('char-strip');
+  if (!strip) return; // 홈 캐릭터 스트립 제거 — 하단 독 🎭 캐릭터 모달에서 유지
+  const lock = getCharLock();
   strip.innerHTML = CHARACTERS.map((c) => {
     const unlocked = isUnlocked(c.id);
     const selected = S.profile.avatar === c.id;
@@ -333,6 +450,13 @@ function renderCharStrip() {
         <span class="card-preview" data-preview="${c.id}" role="button" aria-label="${esc(c.name)} 대사 미리 듣기" title="대사 미리 듣기">🔊</span>
         <div class="avatar-wrap"><div class="avatar-frame">${avatarImg(c.id)}</div></div>
         <div class="char-name">${esc(c.name)}</div><div class="char-desc">🔊 대사 미리 듣기</div>
+      </button>`;
+    }
+    if (!c.hidden && lock && lock.avatar !== c.id) {
+      return `<button class="char-card free-locked" data-char="${c.id}" data-free-locked="1">
+        <span class="lock-tag free-lock">🔒 변경 불가</span>
+        <div class="avatar-frame">${avatarImg(c.id)}</div>
+        <div class="char-name">${esc(c.name)}</div><div class="char-desc">🔒 기본 캐릭터 고정됨</div>
       </button>`;
     }
     return `<button class="char-card ${selected ? 'selected' : ''} ${c.hidden ? 'premium' : ''}${c.price >= 4900 ? ' card-ssr-gold' : ''}" data-char="${c.id}">
@@ -351,10 +475,7 @@ function renderCharStrip() {
         else toast(`🔊 ${res.text}`);
         return;
       }
-      const id = el.dataset.char;
-      const c = characterById(id);
-      if (c.hidden && !isUnlocked(id)) { openCharModal(c); return; }
-      S.profile.avatar = id; saveProfile(S.profile); Audio.playSelect(); renderHome();
+      selectAvatarFlow(el.dataset.char);
     });
   });
 }
@@ -387,7 +508,7 @@ function renderAiLevels() {
   wrap.querySelectorAll('.ai-lv-btn').forEach((el) => el.addEventListener('click', () => {
     const lv = el.dataset.level; Audio.playSelect();
     closeModal();
-    maybeAdAI(() => startAI(lv));
+    startAI(lv); // 전면광고는 게임 시작 전에 띄우지 않는다(정책: 결과 모달 닫힘 → 로비 복귀 시에만)
   }));
 }
 
@@ -396,10 +517,13 @@ function openAiPracticeModal() {
   openModal(`<div class="modal-card" id="modal-ai">
     <button class="modal-close" id="mai-close">✕</button>
     <h3 class="modal-title">🤖 AI 연습전</h3>
-    <p class="modal-sub">연습 대전 · 급수는 오직 온라인 1:1 대전에서만 올라요 · 난이도를 골라 주세요</p>
+    <p class="modal-sub">연습 대전 · 급수는 오직 온라인 1:1 대전에서만 올라요 · 난이도와 턴 시간을 골라 주세요</p>
     <div class="ai-levels" id="ai-levels"></div>
+    <div class="modal-timer-cap">⏱ 턴 시간 <small>고르면 바로 그 시간으로 시작해요</small></div>
+    ${timerChipsHTML(myTimerSec(), 'data-modal-timer="ai" id="ai-timer-chips"')}
   </div>`);
   $('mai-close').onclick = closeModal;
+  bindModalTimerChips($('modal-ai'));
   renderAiLevels();
 }
 
@@ -509,14 +633,41 @@ async function doNickCheck() {
   else if (r.status === 'error') toast(r.msg);
 }
 
-/** 확정 확인 모달 — 한 번 정한 닉네임은 변경할 수 없다는 안내 + 최종 확인 */
+/** 확정 확인 모달 — 닉네임 1회 잠금 + 처음 쓸 무료 기본 캐릭터 1종 선택(확정 후 변경 불가) */
 function openNickConfirmModal(name) {
-  openModal(`<div class="modal-card" id="modal-nick-confirm">
-    <h3 class="modal-title">🔒 닉네임 확정</h3>
+  const lock = getCharLock();
+  const cur = S.profile.avatar;
+  const curFree = FREE_CHARACTERS.some((c) => c.id === cur);
+  let picked = lock ? lock.avatar : (curFree ? cur : FREE_CHARACTERS[0].id);
+  const charBtns = FREE_CHARACTERS.map((c) => {
+    const on = c.id === picked;
+    return `<button type="button" class="ncf-char ${on ? 'selected' : ''}" data-char="${c.id}" aria-pressed="${on ? 'true' : 'false'}">
+      <div class="avatar-frame">${avatarImg(c.id, { alt: '' })}</div>
+      <span class="ncf-char-name">${esc(c.name)}</span>
+    </button>`;
+  }).join('');
+  openModal(`<div class="modal-card nick-confirm-card" id="modal-nick-confirm">
+    <h3 class="modal-title">🔒 닉네임 · 기본 캐릭터 확정</h3>
     <p class="modal-sub">‘<b>${esc(name)}</b>’(으)로 닉네임을 확정합니다.</p>
     <div class="nick-warn">⚠️ 한 번 정한 닉네임은 변경할 수 없습니다.<br><span>바꾸려면 상점의 닉네임 변경권(₩${NICK_CHANGE_PRICE.toLocaleString()})이 필요해요.</span></div>
-    <div class="btn-row"><button class="btn" id="ncf-cancel">취소</button><button class="btn green" id="ncf-ok">이 닉네임으로 확정</button></div>
+    <div class="ncf-char-cap">🎭 기본 캐릭터를 골라 주세요 <small>기본 캐릭터는 한 번 확정하면 변경할 수 없어요 (결제한 히든 캐릭터는 자유롭게 변경 가능)</small></div>
+    <div class="ncf-chars" id="ncf-chars">${charBtns}</div>
+    <div class="ncf-char-note" id="ncf-char-note">${lock ? '🔒 이미 고른 기본 캐릭터가 있어 그대로 유지돼요' : '✅ 고른 기본 캐릭터: <b id="ncf-picked-name">' + esc(characterById(picked).name) + '</b> · 확정 후 다른 무료 캐릭터로는 바꿀 수 없어요'}</div>
+    <div class="btn-row"><button class="btn" id="ncf-cancel">취소</button><button class="btn green" id="ncf-ok">이 닉네임·캐릭터로 시작</button></div>
   </div>`);
+  const syncPick = () => {
+    document.querySelectorAll('#ncf-chars .ncf-char').forEach((b) => {
+      const on = b.dataset.char === picked;
+      b.classList.toggle('selected', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const pn = $('ncf-picked-name'); if (pn) pn.textContent = characterById(picked).name;
+  };
+  document.querySelectorAll('#ncf-chars .ncf-char').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (lock) { Audio.playSelect(); toast('🔒 기본 캐릭터는 이미 고정되어 변경할 수 없어요'); return; }
+      picked = b.dataset.char; Audio.playSelect(); syncPick();
+    });
+  });
   $('ncf-cancel').onclick = () => { S.afterNickConfirm = null; closeModal(); };
   $('ncf-ok').onclick = async () => {
     const btn = $('ncf-ok'); if (!btn || btn.disabled) return;
@@ -531,10 +682,11 @@ function openNickConfirmModal(name) {
     }
     S.profile.nickname = name; S.profile.nicknameLocked = true;
     S.profile.nicknameConfirmedAt = new Date().toISOString();
+    if (!getCharLock()) { setCharLock(picked); S.profile.avatar = picked; }
     saveProfile(S.profile);
     S.nick = { for: null, status: null };
     closeModal(); renderHome();
-    toast(`닉네임 확정 완료! ‘${name}’ · 이제 변경할 수 없어요`);
+    toast(`닉네임 확정 완료! ‘${name}’ · 기본 캐릭터 ‘${characterById(S.profile.avatar).name}’ 고정`);
     const pending = S.afterNickConfirm; S.afterNickConfirm = null;
     if (pending) pending();
   };
@@ -793,6 +945,7 @@ function openCharModal(c) {
 
 // ── 캐릭터 19종 선택 모달 (무료 5 + 히든 14 · 역동적 HD 일러스트) ────
 function openCharSelectModal() {
+  const lock = getCharLock();
   const cards = CHARACTERS.map((c) => {
     const unlocked = isUnlocked(c.id);
     const selected = S.profile.avatar === c.id;
@@ -806,9 +959,28 @@ function openCharSelectModal() {
         ${cerPreviewChipsHTML(c)}
       </button>`;
     }
-    return `<button class="pick-card ${selected ? 'selected' : ''} ${c.hidden ? 'premium' : ''}${c.price >= 4900 ? ' card-ssr-gold' : ''}" data-char="${c.id}">
-      ${c.hidden ? '<span class="lock-tag owned">히든</span>' : (selected ? '<span class="lock-tag sel">선택됨</span>' : '')}
-      <div class="avatar-frame ${c.hidden ? 'aura' : ''}">${avatarImg(c.id)}</div>
+    // 무료 기본 캐릭터 — 처음 고른 1종 외에는 잠금(변경 불가)
+    if (!c.hidden) {
+      const fixed = lock && lock.avatar === c.id;
+      const blocked = lock && lock.avatar !== c.id;
+      if (blocked) {
+        return `<button class="pick-card free-locked" data-char="${c.id}" data-free-locked="1">
+          <span class="lock-tag free-lock">🔒 변경 불가</span>
+          <div class="avatar-frame">${avatarImg(c.id)}</div>
+          <div class="pick-name">${esc(c.name)}</div><div class="pick-desc">🔒 기본 캐릭터 고정됨</div>
+        </button>`;
+      }
+      return `<button class="pick-card ${selected ? 'selected' : ''}${fixed ? ' free-fixed' : ''}" data-char="${c.id}">
+        ${fixed ? '<span class="lock-tag owned">🔒 내 기본 캐릭터</span>' : (selected ? '<span class="lock-tag sel">사용 중</span>' : '<span class="lock-tag free-pick">처음 고르면 고정</span>')}
+        <div class="avatar-frame">${avatarImg(c.id)}</div>
+        <div class="pick-name">${esc(c.name)}</div><div class="pick-desc">${esc(c.desc)}</div>
+        ${cerPreviewChipsHTML(c)}
+      </button>`;
+    }
+    // 해금한 히든 캐릭터 — 언제든 자유롭게 교체
+    return `<button class="pick-card ${selected ? 'selected' : ''} premium${c.price >= 4900 ? ' card-ssr-gold' : ''}" data-char="${c.id}">
+      <span class="lock-tag owned">히든 · 자유 변경</span>
+      <div class="avatar-frame aura">${avatarImg(c.id)}</div>
       <div class="pick-name">${esc(c.name)}</div><div class="pick-desc">${esc(c.desc)}</div>
       ${cerPreviewChipsHTML(c)}
     </button>`;
@@ -816,7 +988,7 @@ function openCharSelectModal() {
   openModal(`<div class="modal-card char-pick-card" id="modal-char-select">
     <button class="modal-close" id="mcs-close">✕</button>
     <h3 class="modal-title">🎭 캐릭터 19종</h3>
-    <p class="modal-sub">무료 5종 + 히든 14종 · 마음에 드는 캐릭터를 골라 대국에 나서 보세요 · 🔒 잠긴 히든은 🔊로 대사를 먼저 들어 보고 🎬 일반 승리 / 💥 외통수로 세레모니를 미리 볼 수 있어요</p>
+    <p class="modal-sub">기본 캐릭터는 한 번 확정하면 변경할 수 없어요 (결제한 히든 캐릭터는 자유롭게 변경 가능)<br>🔒 잠긴 히든은 🔊로 대사를 먼저 들어 보고 🎬 일반 승리 / 💥 외통수로 세레모니를 미리 볼 수 있어요</p>
     <div class="pick-grid">${cards}</div>
   </div>`);
   $('mcs-close').onclick = closeModal;
@@ -839,6 +1011,22 @@ function openCharSelectModal() {
       const id = el.dataset.char;
       const c = characterById(id);
       if (c.hidden && !isUnlocked(id)) { closeModal(); openCharModal(c); return; }
+      if (c.hidden) {
+        // 보유(해금)한 히든 캐릭터는 언제든 자유롭게 장착/교체
+        S.profile.avatar = id; saveProfile(S.profile); Audio.playSelect(); renderHome(); openCharSelectModal();
+        return;
+      }
+      const lockNow = getCharLock();
+      if (lockNow && lockNow.avatar !== id) {
+        Audio.playSelect();
+        toast('🔒 기본 캐릭터는 변경할 수 없어요. 히든 캐릭터를 해금해 보세요!');
+        return;
+      }
+      if (!lockNow) {
+        // 처음 무료 캐릭터 선택 → 확인 팝업 후 영구 잠금
+        openFreeCharConfirmModal(c, { onDone: () => { renderHome(); } });
+        return;
+      }
       S.profile.avatar = id; saveProfile(S.profile); Audio.playSelect(); renderHome(); openCharSelectModal();
     });
   });
@@ -850,25 +1038,41 @@ function shopOwnedText() {
 }
 function openShopModal({ focus = null } = {}) {
   const products = [
-    { key: 'adfree', name: '광고 제거 단품', price: 5900, desc: '영구 · 전면 광고 없이 대국' },
-    { key: 'vip', name: '탑골 VIP 팩', price: 9900, desc: '광고 제거 + 히든 캐릭터 1종 선택권 + 커스텀 도발 대사권' },
-    { key: 'hiddenpack', name: '히든 14종 중 5종 팩', price: HIDDEN_PACK_PRICE, desc: '활력 이모 · 탑골 신선 · 포장마차 총각 · 동네 냥이 · 전설의 9단' },
-    { key: 'hiddenallpack', name: '전체 히든 14종 팩', price: HIDDEN_ALL_PACK_PRICE, desc: '히든 14종 전부 해금 (관우 · 탑골 레드 · 조선 암행어사 · 구미호 누님 · 외계 장기왕 · 탑골 핑크 · 탑골 옐로우 · 제갈량 · 흑염 사무라이 포함)' },
-    { key: 'voice', name: '커스텀 도발 대사권', price: 1500, desc: '장군·멍군·외통수 대사를 직접 만들기 (영구)' },
-    { key: 'nickticket', name: '닉네임 변경권', price: NICK_CHANGE_PRICE, desc: '1회용 · 확정한 닉네임을 1번 바꿀 수 있어요 (중복 확인 후 교체)' },
-    { key: 'hunsu5', name: '훈수 5회', price: 1100, desc: '관전 중 대국자에게 훈수 보내기 5회 (3분 쿨타임)' },
-    { key: 'hunsu25', name: '훈수 25회', price: 3900, desc: '관전 훈수 25회 충전 · 더 넉넉하게' },
+    { key: 'adfree', name: '광고 제거 단품', price: 5900, desc: '영구 · 전면 광고 없이 대국', img: 'shop_adfree.webp' },
+    { key: 'vip', name: '탑골 VIP 팩', price: 9900, desc: '광고 제거 + 히든 캐릭터 1종 선택권 + 커스텀 도발 대사권', img: 'shop_vip.webp' },
+    { key: 'hiddenpack', name: '히든 14종 중 5종 팩', price: HIDDEN_PACK_PRICE, desc: '활력 이모 · 탑골 신선 · 포장마차 총각 · 동네 냥이 · 전설의 9단', img: 'shop_hidden_5.webp' },
+    { key: 'hiddenallpack', name: '전체 히든 14종 팩', price: HIDDEN_ALL_PACK_PRICE, desc: '히든 14종 전부 해금 (관우 · 탑골 레드 · 조선 암행어사 · 구미호 누님 · 외계 장기왕 · 탑골 핑크 · 탑골 옐로우 · 제갈량 · 흑염 사무라이 포함)', img: 'shop_hidden_all.webp' },
+    { key: 'voice', name: '커스텀 도발 대사권', price: 1500, desc: '장군·멍군·외통수 대사를 직접 만들기 (영구)', img: 'shop_voice.webp' },
+    { key: 'nickticket', name: '닉네임 변경권', price: NICK_CHANGE_PRICE, desc: '1회용 · 확정한 닉네임을 1번 바꿀 수 있어요 (중복 확인 후 교체)', img: 'shop_nickticket.webp' },
+    { key: 'hunsu5', name: '훈수 5회', price: 1100, desc: '관전 중 대국자에게 훈수 보내기 5회 (3분 쿨타임)', img: 'shop_hunsu5.webp' },
+    { key: 'hunsu25', name: '훈수 25회', price: 3900, desc: '관전 훈수 25회 충전 · 더 넉넉하게', img: 'shop_hunsu25.webp' },
   ];
   const coins = getCoins();
-  openModal(`<div class="modal-card" id="modal-shop">
+  const byKey = Object.fromEntries(products.map((p) => [p.key, p]));
+  // 상점 카드 썸네일 (256px WebP · assets/art/shop_*.webp) — 이름 span 이 항상 첫 span(토스트 텍스트 호환)
+  const thumb = (file, extra = '') => `<span class="offer-thumb${extra ? ' ' + extra : ''}" aria-hidden="true"><img src="./assets/art/${file}" alt="" draggable="false" decoding="async" /></span>`;
+  const offer = (p, extra = '') => `<button class="offer-btn with-thumb ${extra}" data-p="${p.key}"><span class="offer-name">${esc(p.name)} · ₩${p.price.toLocaleString()}</span>${thumb(p.img)}<small>${esc(p.desc)}</small></button>`;
+  const premium = [
+    offer(byKey.vip, 'pack'),
+    offer(byKey.hiddenallpack, 'pack'),
+    offer(byKey.hiddenpack, 'pack'),
+    `<button class="offer-btn pack with-thumb" data-p="skinpack"><span class="offer-name">유료 11종 올인원 스킨 팩 · ₩${SKIN_PACK_PRICE.toLocaleString()}</span>${thumb('shop_skinpack.webp')}<small>장기알 스킨 11종 전부 해금 (개별 구매 합계 ₩25,400)</small></button>`,
+  ].join('');
+  const extras = [byKey.adfree, byKey.voice, byKey.nickticket, byKey.hunsu5, byKey.hunsu25].map((p) => offer(p)).join('');
+  const hiddenList = HIDDEN_CHARACTERS.map((c) => `<button class="offer-btn hidden-offer with-thumb" data-p="hidden:${c.id}" data-cid="${c.id}"><span class="offer-name">${esc(c.name)} · ₩${c.price.toLocaleString()}</span><span class="offer-thumb avatar" aria-hidden="true"><img src="${avatarSrc(c.id)}" alt="" draggable="false" decoding="async" /></span><small>히든 캐릭터 개별 해금</small></button>`).join('');
+  openModal(`<div class="modal-card shop-card" id="modal-shop">
     <button class="modal-close" id="ms-close">✕</button>
     <h3 class="modal-title">🛍 탑골 상점</h3>
     <p class="modal-sub">실제 결제는 Google Play 인앱결제 연동 예정입니다.</p>
-    <div class="offer-list">
-      ${products.map((p) => `<button class="offer-btn ${p.key === 'vip' || p.key === 'hiddenpack' || p.key === 'hiddenallpack' ? 'pack' : ''}" data-p="${p.key}"><span>${p.name} · ₩${p.price.toLocaleString()}</span><small>${esc(p.desc)}</small></button>`).join('')}
-      ${HIDDEN_CHARACTERS.map((c) => `<button class="offer-btn" data-p="hidden:${c.id}" data-cid="${c.id}"><span>${esc(c.name)} · ₩${c.price.toLocaleString()}</span><small>히든 캐릭터 개별 해금</small></button>`).join('')}
-      <button class="offer-btn pack" data-p="skinpack"><span>유료 11종 올인원 스킨 팩 · ₩${SKIN_PACK_PRICE.toLocaleString()}</span><small>장기알 스킨 11종 전부 해금 (개별 구매 합계 ₩25,400)</small></button>
-    </div>
+
+    <div class="shop-section-cap"><span>프리미엄 패키지</span><i></i></div>
+    <div class="offer-list">${premium}</div>
+
+    <div class="shop-section-cap"><span>기능 아이템</span><i></i></div>
+    <div class="offer-list">${extras}</div>
+
+    <div class="shop-section-cap"><span>히든 캐릭터 14종</span><i></i><small>개별 해금</small></div>
+    <div class="offer-list hidden-offer-list">${hiddenList}</div>
 
     <!-- 🪙 엽전 상점 (1엽전 = ₩300) -->
     <div class="coin-shop" id="shop-coins">
@@ -878,14 +1082,13 @@ function openShopModal({ focus = null } = {}) {
         <button class="coin-btn" id="coin-to-hunsu">🪙 1엽전 → 🗣️ 훈수 1회</button>
       </div>
       <div class="coin-packs">
-        ${COIN_PACKS.map((p) => `<button class="offer-btn coin-pack" data-coin="${p.coins}"><span>${p.coins}엽전 · ₩${p.price.toLocaleString()}</span><small>1엽전당 ₩${Math.round(p.price / p.coins).toLocaleString()} · Google Play 결제 연동 예정</small></button>`).join('')}
+        ${COIN_PACKS.map((p) => `<button class="offer-btn coin-pack with-thumb" data-coin="${p.coins}"><span class="offer-name">${p.coins}엽전 · ₩${p.price.toLocaleString()}</span>${thumb('shop_coin' + p.coins + '.webp', 'coin')}<small>1엽전당 ₩${Math.round(p.price / p.coins).toLocaleString()} · Google Play 결제 연동 예정</small></button>`).join('')}
       </div>
     </div>
 
-    <p class="modal-sub" style="margin:8px 0 0">🀄 장기알 스킨은 아래 ‘장기알 스킨’에서 미리보기·적용할 수 있어요.</p>
     <div class="btn-row"><button class="btn" id="ms-skins">🀄 장기알 스킨 보러 가기</button></div>
-    <p class="modal-sub" id="shop-owned" style="margin:10px 0 0">${shopOwnedText()}</p>
-    <p class="modal-sub" style="margin:6px 0 0">닉네임은 한 번 확정하면 바꿀 수 없어요. 변경권(₩${NICK_CHANGE_PRICE.toLocaleString()})을 쓰면 새 닉네임으로 1회 변경할 수 있습니다.</p>
+    <div class="shop-owned-box"><p class="modal-sub" id="shop-owned">${shopOwnedText()}</p></div>
+    <p class="modal-sub shop-note">🀄 장기알 스킨은 ‘장기알 스킨 보러 가기’에서 미리보기·적용할 수 있어요.<br>닉네임은 한 번 확정하면 바꿀 수 없어요. 변경권(₩${NICK_CHANGE_PRICE.toLocaleString()})을 쓰면 새 닉네임으로 1회 변경할 수 있습니다.</p>
   </div>`);
   $('ms-close').onclick = closeModal;
   $('ms-skins').onclick = () => openSkinModal();
@@ -1140,21 +1343,649 @@ function confirmBlock() {
   });
 }
 
+// ══════════════════════════ 진행 중 대국 자동 복귀 · 이탈 규칙 (V13) ══════════════════════════
+//  · 온라인 1:1(빠른 매칭·방 코드)·봇 폴백: localStorage 세션 + Supabase board_state.leaveCount/leaveAt
+//    - 이탈(visibilitychange hidden·pagehide·뒤로가기 모달의 '잠시 나가기') 1회 = +1 (≈2.2초 중복 방지)
+//    - 40초 안에 복귀하면 leaveAt 해제 + 경고 배너 / 40초 초과 미복귀 = 자동 기권패(leave40)
+//    - 3회 이탈 = 자동 기권패(leave3)
+//  · AI 연습전: localStorage 스냅샷으로 24시간 내 자유 복귀(제한 없음)
+const LEAVE_LIMIT = 3;
+const LEAVE_RETURN_MS = 40000;
+const LEAVE_DEBOUNCE_MS = 2200;
+const SESSION_MAX_AGE_MS = 30 * 60 * 1000;        // 온라인 세션 자동 복귀 유효 시간(30분)
+const WAITING_MAX_AGE_MS = 60 * 60 * 1000;       // 대기실 세션(60분)
+const LOCAL_SESSION_MAX_AGE_MS = 24 * 60 * 60 * 1000; // AI 연습전(24시간)
+const LEAVE_RESTORE_TOAST = '진행 중인 대국으로 복귀했어요!';
+const AI_RESTORE_TOAST = '두던 AI 대국으로 복귀했어요!';
+
+const Guard = { active: false, kind: null, leaving: false, pushed: false };
+let leaveDebounceAt = 0;
+let leaveWatch = null;      // 상대 이탈 40초 카운트다운 { side, leftAt, count, timer }
+let leaveBannerTimer = null;
+let restoringSession = false;
+
+function readStoreJson(key) {
+  try { const v = lsGet(key); if (!v) return null; const o = JSON.parse(v); return o && typeof o === 'object' ? o : null; } catch { return null; }
+}
+function getActiveSession() { return readStoreJson(SESSION_KEY); }
+function getLocalSession() { return readStoreJson(LOCAL_SESSION_KEY); }
+function clearActiveSession() { try { localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ } }
+function clearLocalSession() { try { localStorage.removeItem(LOCAL_SESSION_KEY); } catch { /* ignore */ } }
+
+function timerRemainMs() {
+  if (!S.timer || S.timer.unlimited || !S.timer.handle) return null;
+  return Math.max(0, S.timer.duration - (performance.now() - S.timer.start));
+}
+function applyRemainingTimer(ms) {
+  if (typeof ms !== 'number' || !isFinite(ms) || ms <= 0) return;
+  if (!S.timer || S.timer.unlimited) return;
+  S.timer.start = performance.now() - Math.max(0, S.timer.duration - Math.min(ms, S.timer.duration));
+  S.timer.timeoutHandled = false;
+  tickTimer();
+}
+
+/** 온라인·봇 진행 세션 스냅샷 저장 (매 수·이탈·복귀 시점) */
+function writeSessionSnapshot(extra = {}) {
+  const g = S.game;
+  if (!g || g.over || (g.mode !== 'online' && g.mode !== 'bot')) return null;
+  const prev = getActiveSession() || {};
+  const sameMode = prev.mode === (g.mode === 'bot' ? 'bot' : 'online');
+  const keep = sameMode ? prev : {};
+  const next = {
+    v: 1,
+    mode: g.mode === 'bot' ? 'bot' : 'online',
+    roomId: (g.room && g.room.id) || prev.roomId || null,
+    roomCode: (g.room && g.room.room_code) || prev.roomCode || null,
+    mySide: g.mySide,
+    role: (g.room && g.room.cho_id === getUid()) ? 'host' : (keep.role || prev.role || 'guest'),
+    isBot: g.mode === 'bot',
+    myNick: (g.players && g.players[g.mySide] && g.players[g.mySide].nick) || prev.myNick || '',
+    leaveCount: Number(keep.leaveCount) || 0,
+    leftAt: keep.leftAt || null,
+    lastLeaveAt: Number(keep.lastLeaveAt) || 0,
+    pendingLeave: !!keep.pendingLeave,
+    boardState: serializeState(g.state),
+    turn: g.state.turn,
+    moves: (g.moves || []).slice(),
+    remainMs: timerRemainMs(),
+    savedAt: Date.now(),
+    ...extra,
+  };
+  if (g.mode === 'bot') {
+    next.players = g.players;
+    next.botIdentity = (g.bot && g.bot.identity) || null;
+  }
+  lsSet(SESSION_KEY, JSON.stringify(next));
+  return next;
+}
+
+/** AI 연습전 스냅샷 저장 (매 수·턴 변경 시) */
+function saveLocalSession() {
+  const g = S.game;
+  if (!g || g.over || g.mode !== 'ai') return;
+  const st = g.state;
+  const payload = {
+    v: 1, mode: 'ai', level: g.level, mySide: g.mySide || 'cho',
+    gameId: st.gameId || null, board: st.board, setup: st.setup, lastMove: st.lastMove || null,
+    passCount: st.passCount || 0, turn: st.turn, timerSec: st.timerSec,
+    timeouts: st.timeouts || { cho: 0, han: 0 },
+    moves: g.moves || [], history: (g.history || []).slice(-30),
+    players: g.players, remainMs: timerRemainMs(), savedAt: Date.now(),
+  };
+  lsSet(LOCAL_SESSION_KEY, JSON.stringify(payload));
+}
+function syncProgress() {
+  const g = S.game; if (!g || g.over) return;
+  if (g.mode === 'online' || g.mode === 'bot') writeSessionSnapshot();
+  else if (g.mode === 'ai') saveLocalSession();
+}
+
+// ── 이탈 상태 helpers (board_state.leaveCount / leaveAt) ──────────
+function leaveStateFromRoom(room) {
+  const bs = (room && room.board_state) || {};
+  const lc = (bs.leaveCount && typeof bs.leaveCount === 'object') ? bs.leaveCount : {};
+  const la = (bs.leaveAt && typeof bs.leaveAt === 'object') ? bs.leaveAt : {};
+  return { count: { cho: Number(lc.cho) || 0, han: Number(lc.han) || 0 }, at: { cho: Number(la.cho) || 0, han: Number(la.han) || 0 } };
+}
+/** 기존 board_state 를 새 스냅샷으로 덮어쓸 때 leave 메타를 보존 */
+function leaveMeta(room) {
+  const bs = (room && room.board_state) || {};
+  const out = {};
+  if (bs.leaveCount && typeof bs.leaveCount === 'object') out.leaveCount = bs.leaveCount;
+  if (bs.leaveAt && typeof bs.leaveAt === 'object') out.leaveAt = bs.leaveAt;
+  return out;
+}
+function myLeaveInfo(sideArg) {
+  const g = S.game;
+  const side = sideArg || (g && g.mySide);
+  if (!side) return { count: 0, at: 0 };
+  const lv = leaveStateFromRoom(g && g.room);
+  const s = getActiveSession() || {};
+  const localMine = !s.mySide || s.mySide === side;
+  return {
+    count: Math.max(lv.count[side] || 0, localMine ? (Number(s.leaveCount) || 0) : 0),
+    at: Math.max(lv.at[side] || 0, localMine ? (Number(s.leftAt) || 0) : 0),
+  };
+}
+
+// ── Supabase keepalive PATCH (페이지 이탈 중에도 기록) ──────────
+function supaPatchKeepalive(query, body) {
+  try {
+    return fetch(`${SUPABASE_URL}/rest/v1/janggi_rooms?${query}`, {
+      method: 'PATCH', keepalive: true,
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify(body),
+    }).then((r) => r.ok).catch(() => false);
+  } catch (e) { return Promise.resolve(false); }
+}
+/** 이탈 기록(leaveCount+leaveAt)을 서버 board_state 에 반영 — 마지막으로 본 updated_at 조건부 */
+function sendLeaveUpdateKeepalive(room, count, at) {
+  if (!room || !room.id) return;
+  const q = `id=eq.${encodeURIComponent(room.id)}&status=eq.playing&updated_at=eq.${encodeURIComponent(room.updated_at || '')}`;
+  const nowIso = new Date().toISOString();
+  const bs = (room.board_state || {});
+  const lc = { cho: 0, han: 0, ...(bs.leaveCount || {}) };
+  const la = { cho: null, han: null, ...(bs.leaveAt || {}) };
+  supaPatchKeepalive(q, { board_state: { ...bs, leaveCount: lc, leaveAt: la }, updated_at: nowIso }).then((ok) => {
+    const g = S.game;
+    if (ok && g && g.room && g.room.id === room.id && g.room.updated_at === room.updated_at) g.room = { ...g.room, updated_at: nowIso };
+  });
+}
+/** 3회 이탈·40초 미복귀 자동 기권패를 서버 방에 즉시 확정 */
+function sendForfeitKeepalive(room, winner, reason) {
+  if (!room || !room.id) return;
+  const q = `id=eq.${encodeURIComponent(room.id)}&status=eq.playing`;
+  supaPatchKeepalive(q, { status: 'finished', winner, end_reason: reason, updated_at: new Date().toISOString() });
+}
+
+// ── 경고 배너 ────────────────────────────────────────────────
+function showLeaveBanner(text, kind = 'warn', ms = 6000) {
+  const el = $('leave-banner'); if (!el) return;
+  el.textContent = text;
+  el.classList.remove('info', 'danger');
+  if (kind === 'danger' || kind === 'info') el.classList.add(kind);
+  el.classList.add('show');
+  clearTimeout(leaveBannerTimer);
+  if (ms > 0) leaveBannerTimer = setTimeout(() => { el.classList.remove('show'); }, ms);
+}
+function hideLeaveBanner() {
+  clearTimeout(leaveBannerTimer);
+  const el = $('leave-banner'); if (el) el.classList.remove('show', 'danger', 'info');
+}
+function showLeaveResumeBanner(count) {
+  if (count === 1) {
+    const txt = '⚠️ 대국 이탈 1/3회 · 40초 안에 복귀 성공!';
+    showLeaveBanner(txt, 'warn', 9000); toast(txt);
+  } else if (count >= 2) {
+    const txt = '⚠️ 대국 이탈 2/3회 — 한 번 더 나가면 패배!';
+    showLeaveBanner(txt, 'danger', 9000); toast(txt);
+  }
+}
+
+// ── 이탈 카운트 (+1) ──────────────────────────────────────────
+function registerLeave(src) {
+  const g = S.game;
+  if (!g || g.over || (g.mode !== 'online' && g.mode !== 'bot') || !g.mySide) return null;
+  const now = Date.now();
+  const prev = getActiveSession() || {};
+  const lastAt = Math.max(leaveDebounceAt || 0, Number(prev.lastLeaveAt) || 0);
+  if (now - lastAt < LEAVE_DEBOUNCE_MS) return null; // visibilitychange·pagehide 같은 순간 중복 방지
+  leaveDebounceAt = now;
+  const side = g.mySide;
+  const info = myLeaveInfo();
+  const count = info.count + 1;
+  const prevBs = (g.room && g.room.board_state) || {};
+  const lc = { cho: 0, han: 0, ...(prevBs.leaveCount || {}), [side]: count };
+  const la = { cho: null, han: null, ...(prevBs.leaveAt || {}), [side]: now };
+  if (g.room) g.room = { ...g.room, board_state: { ...prevBs, leaveCount: lc, leaveAt: la } };
+  writeSessionSnapshot({ leaveCount: count, leftAt: now, lastLeaveAt: now, pendingLeave: true });
+  if (count >= LEAVE_LIMIT) {
+    forfeitByLeave(side, 'leave3');
+    return { count, forfeited: true, reason: 'leave3' };
+  }
+  if (g.mode === 'online' && g.room) sendLeaveUpdateKeepalive(g.room, count, now);
+  return { count, forfeited: false, remaining: LEAVE_LIMIT - count };
+}
+
+/** 자동 기권패 처리(이탈 3회 = leave3 · 40초 미복귀 = leave40) */
+function forfeitByLeave(side, reason, opts = {}) {
+  const g = S.game;
+  if (!g || g.over) return;
+  stopOppLeaveWatch(); hideLeaveBanner();
+  if (g.mode === 'online' && g.room && !opts.skipServer) sendForfeitKeepalive(g.room, other(side), reason);
+  if (S.setupPhase && S.setupPhase.active) endSetupPhase();
+  finishGame(other(side), reason, { delay: 300 });
+}
+
+/** 40초 이내 복귀 성공: leaveAt 해제(로컬·서버) + 배너 */
+function clearMyLeftAtAfterReturn(count) {
+  const g = S.game;
+  const s = getActiveSession() || {};
+  s.leaveCount = count; s.leftAt = null; s.pendingLeave = false; s.savedAt = Date.now();
+  lsSet(SESSION_KEY, JSON.stringify(s));
+  if (g && g.room) {
+    const bs = { ...(g.room.board_state || {}) };
+    bs.leaveCount = { cho: 0, han: 0, ...(bs.leaveCount || {}), [g.mySide]: count };
+    bs.leaveAt = { cho: null, han: null, ...(bs.leaveAt || {}), [g.mySide]: null };
+    g.room = { ...g.room, board_state: bs };
+  }
+  if (g && g.mode === 'online' && g.room) {
+    patchRoomWithRetry(g.room.id, (cur) => {
+      if (cur.status !== 'playing') return null;
+      const cbs = cur.board_state || {};
+      const lc = { cho: 0, han: 0, ...(cbs.leaveCount || {}) };
+      const la = { cho: null, han: null, ...(cbs.leaveAt || {}) };
+      const target = Math.max(lc[g.mySide] || 0, count);
+      if ((lc[g.mySide] || 0) === target && !la[g.mySide]) return null;
+      lc[g.mySide] = target; la[g.mySide] = null;
+      return { board_state: { ...cbs, leaveCount: lc, leaveAt: la } };
+    }).then((row) => { if (row && S.game === g) handleRemoteRoom(row); }).catch(() => { /* 폴링이 동기화 */ });
+  }
+}
+
+// ── 상대 이탈 40초 카운트다운 · 자동 승리 처리 ─────────────────────
+function startOppLeaveWatch(oppSide, leftAt, count) {
+  const c = Math.max(1, Number(count) || 0);
+  if (leaveWatch && leaveWatch.leftAt === leftAt && leaveWatch.count === c && leaveWatch.side === oppSide) return;
+  const first = !leaveWatch;
+  stopOppLeaveWatch(true);
+  leaveWatch = { side: oppSide, leftAt, count: c, timer: null };
+  const tick = () => {
+    const w = leaveWatch; if (!w) return;
+    const g = S.game; if (!g || g.over) { stopOppLeaveWatch(); return; }
+    const elapsed = Date.now() - w.leftAt;
+    const remain = Math.max(0, Math.ceil((LEAVE_RETURN_MS - elapsed) / 1000));
+    if (remain <= 0) {
+      const room = g.room;
+      showLeaveBanner(w.count >= LEAVE_LIMIT ? '상대 이탈 3회 — 승리 처리 중…' : '상대 40초 미복귀 — 승리 처리 중…', 'danger', 0);
+      stopOppLeaveWatch(true);
+      if (room) finalizeWinByOppLeave(w.count >= LEAVE_LIMIT ? 'leave3' : 'leave40', room);
+      return;
+    }
+    showLeaveBanner(`상대가 나갔습니다 — 복귀 대기 ${remain}초... (${w.count}/3회)`, 'warn', 0);
+  };
+  tick();
+  leaveWatch.timer = setInterval(tick, 1000);
+  if (first) toast(`상대가 잠시 나갔습니다 (${c}/3회)`);
+}
+function stopOppLeaveWatch(keepBanner = false) {
+  if (leaveWatch && leaveWatch.timer) clearInterval(leaveWatch.timer);
+  leaveWatch = null;
+  if (!keepBanner) hideLeaveBanner();
+}
+async function finalizeWinByOppLeave(reason, room) {
+  const g = S.game; if (!g || g.over || g.mode !== 'online') return;
+  const winner = g.mySide, loser = other(winner);
+  stopOppLeaveWatch();
+  try {
+    const row = await patchRoomWithRetry(room.id, (cur) => {
+      if (cur.status !== 'playing') return null;
+      const bs = cur.board_state || {};
+      const lc = { cho: 0, han: 0, ...(bs.leaveCount || {}) };
+      const la = { cho: null, han: null, ...(bs.leaveAt || {}) };
+      if (reason === 'leave3') lc[loser] = Math.max(lc[loser] || 0, LEAVE_LIMIT);
+      return { status: 'finished', winner, end_reason: reason, board_state: { ...bs, leaveCount: lc, leaveAt: la }, updated_at: new Date().toISOString() };
+    });
+    if (row && S.game === g) g.room = row;
+  } catch (e) { /* ignore */ }
+  if (S.game === g && !g.over) finishGame(winner, reason, { delay: 350 });
+}
+
+// ── 앱 백그라운드/복귀 ──────────────────────────────────────────
+function onAppHidden(src) {
+  try { setBgmHidden(true); } catch (e) { /* ignore */ }
+  const g = S.game;
+  if (!g || g.over) return;
+  if (g.mode === 'online' || g.mode === 'bot') {
+    registerLeave(src);
+  } else if (g.mode === 'ai') {
+    saveLocalSession();
+  }
+}
+function handleReturnToGame() {
+  const g = S.game;
+  if (!g || g.over || (g.mode !== 'online' && g.mode !== 'bot')) return;
+  const side = g.mySide;
+  const s = getActiveSession() || {};
+  const lv = leaveStateFromRoom(g.room);
+  const localMine = !s.mySide || s.mySide === side;
+  const at = (localMine ? (Number(s.leftAt) || 0) : 0) || (lv.at[side] || 0);
+  if (!at) return;
+  const count = Math.max(lv.count[side] || 0, localMine ? (Number(s.leaveCount) || 0) : 0);
+  if (Date.now() - at >= LEAVE_RETURN_MS) { forfeitByLeave(side, 'leave40'); return; }
+  clearMyLeftAtAfterReturn(count);
+  if (count > 0) showLeaveResumeBanner(count);
+}
+function resyncOnlineNow() {
+  const g = S.game; if (!g || g.over || g.mode !== 'online' || !g.room) return;
+  const sync = S.online && S.online.sync;
+  if (sync && sync.rt && typeof sync.rt.isConnected === 'function' && !sync.rt.isConnected()) {
+    startOnlineSync(g.room); // 실시간 채널 끊김 → 자동 재구독
+  }
+  getRoomById(g.room.id).then((r) => { if (r && S.game === g) handleRemoteRoom(r); }).catch(() => { /* ignore */ });
+  getMessages(g.room.id, S.chat.lastId).then((msgs) => { if (S.game === g) (msgs || []).forEach(handleIncomingMessage); }).catch(() => { /* ignore */ });
+}
+function onAppVisible() {
+  try { setBgmHidden(false); } catch (e) { /* ignore */ }
+  const g = S.game;
+  if (!g) return;
+  if (!g.over && (g.mode === 'online' || g.mode === 'bot')) handleReturnToGame();
+  if (S.game === g && !g.over && g.mode === 'online') resyncOnlineNow();
+}
+
+// ── 뒤로가기 가드(history.pushState + popstate) ─────────────────
+function guardEnter(kind) {
+  if (Guard.active) { Guard.kind = kind; return; }
+  Guard.active = true; Guard.kind = kind; Guard.leaving = false;
+  try { history.pushState({ tapgolGuard: kind, at: Date.now() }, ''); Guard.pushed = true; } catch (e) { Guard.pushed = false; }
+}
+function guardLeave() {
+  if (!Guard.active) return;
+  const pushed = Guard.pushed;
+  Guard.active = false; Guard.kind = null; Guard.pushed = false;
+  if (!pushed) return;
+  Guard.leaving = true;
+  try { history.back(); } catch (e) { Guard.leaving = false; }
+  setTimeout(() => { Guard.leaving = false; }, 500);
+}
+function onPopState() {
+  if (Guard.leaving) { Guard.leaving = false; return; }
+  if (!Guard.active) return;
+  try { history.pushState({ tapgolGuard: Guard.kind, at: Date.now() }, ''); Guard.pushed = true; } catch (e) { /* ignore */ }
+  onBackAttempt();
+}
+function onBackAttempt() {
+  if (Guard.kind === 'waiting') { if (!$('modal-leave')) openWaitLeaveModal(); return; }
+  const g = S.game;
+  if (!g) { guardLeave(); return; }
+  if (g.mode === 'spectate') { goLobbyFromSpec(); return; }
+  if (g.over) { goHome(); return; }
+  if ($('modal-leave')) return;
+  openLeaveConfirmModal();
+}
+function openWaitLeaveModal() {
+  openModal(`<div class="modal-card leave-modal-card" id="modal-leave">
+    <h3 class="modal-title">🏠 대기실에서 나갈까요?</h3>
+    <p class="modal-sub">방을 나가면 대기 중인 방이 취소돼요.</p>
+    <div class="leave-btns">
+      <button class="btn green" id="lc-stay">계속 기다리기</button>
+      <button class="btn primary" id="wl-leave">방 나가기</button>
+    </div>
+  </div>`);
+  $('lc-stay').onclick = () => { Audio.playSelect(); closeModal(); };
+  $('wl-leave').onclick = () => { Audio.playSelect(); closeModal(); cancelWait(); };
+}
+function openLeaveConfirmModal() {
+  const g = S.game; if (!g) return;
+  if (g.mode === 'ai') {
+    openModal(`<div class="modal-card leave-modal-card" id="modal-leave">
+      <h3 class="modal-title">🤖 AI 대국 진행 중이에요</h3>
+      <p class="modal-sub">지금 나가도 24시간 안에 다시 열면 두던 지점부터 이어서 둘 수 있어요.</p>
+      <div class="leave-btns">
+        <button class="btn green" id="lc-stay">계속 두기</button>
+        <button class="btn" id="lc-leave">잠시 나가기 (나중에 복귀)</button>
+        <button class="btn primary" id="lc-end">대국 종료하고 홈으로</button>
+      </div>
+    </div>`);
+  } else if (g.mode === 'local') {
+    openModal(`<div class="modal-card leave-modal-card" id="modal-leave">
+      <h3 class="modal-title">👥 2인 대국 진행 중이에요</h3>
+      <p class="modal-sub">지금 나가면 이 대국은 저장되지 않아요.</p>
+      <div class="leave-btns">
+        <button class="btn green" id="lc-stay">계속 두기</button>
+        <button class="btn primary" id="lc-end">홈으로 나가기</button>
+      </div>
+    </div>`);
+  } else {
+    const info = myLeaveInfo();
+    const next = info.count + 1;
+    const isLast = next >= LEAVE_LIMIT;
+    const tag = g.mode === 'bot' ? '빠른 매칭 대국' : '온라인 대국';
+    openModal(`<div class="modal-card leave-modal-card" id="modal-leave">
+      <h3 class="modal-title">⚠️ ${tag} 진행 중이에요</h3>
+      <p class="modal-sub">지금 나가면 40초 안에 돌아와야 하며, 3회 이탈 또는 40초 미복귀 시 자동 기권패예요.</p>
+      <div class="leave-warn-line${isLast ? ' danger' : ''}" id="leave-warn-line">${isLast ? `⚠️ 이탈 ${next}/3회 — 지금 나가면 ${g.mode === 'bot' ? '바로 기권패' : '자동 기권패'}!` : `현재 이탈 ${info.count}/3회 · 이번에 나가면 ${next}/3회`}</div>
+      <div class="leave-btns">
+        <button class="btn green" id="lc-stay">계속 두기</button>
+        <button class="btn${isLast ? ' primary' : ''}" id="lc-leave">잠시 나가기 (이탈 ${next}/3 · 40초 제한)</button>
+        <button class="btn primary" id="lc-resign">기권하고 나가기</button>
+      </div>
+    </div>`);
+  }
+  $('lc-stay').onclick = () => { Audio.playSelect(); closeModal(); };
+  $('lc-leave').onclick = () => { Audio.playSelect(); closeModal(); leaveGameByModal(); };
+  if ($('lc-resign')) $('lc-resign').onclick = () => { Audio.playSelect(); closeModal(); doResignNow(); };
+  if ($('lc-end')) $('lc-end').onclick = () => {
+    Audio.playSelect(); closeModal();
+    const gg = S.game;
+    if (gg && gg.mode === 'ai') { clearLocalSession(); goHome(); toast('대국을 종료했어요'); return; }
+    goHome();
+  };
+}
+function leaveGameByModal() {
+  const g = S.game; if (!g) return;
+  if (g.mode === 'ai') {
+    saveLocalSession();
+    goHome();
+    toast('잠시 나갔어요 — 다시 열면 두던 AI 대국으로 돌아와요');
+    return;
+  }
+  if (g.mode === 'local') { goHome(); return; }
+  const res = registerLeave('back-modal');
+  if (res && res.forfeited) return; // 3회 → 즉시 자동 기권패(결과 모달 표시)
+  goHome();
+  toast('잠시 나갔어요 — 40초 안에 다시 들어오면 그대로 이어져요');
+}
+
+// ── 앱 재실행/새로고침 시 자동 복귀 ──────────────────────────────
+async function tryRestoreActiveSession() {
+  if (restoringSession) return;
+  restoringSession = true;
+  try {
+    const s = getActiveSession();
+    if (s) {
+      const age = Date.now() - (Number(s.savedAt) || 0);
+      if (s.mode === 'waiting' && age <= WAITING_MAX_AGE_MS) { await restoreWaitingSession(s); return; }
+      if (s.mode === 'bot' && age <= SESSION_MAX_AGE_MS) { if (restoreBotSession(s)) return; }
+      if (s.mode === 'online' && age <= SESSION_MAX_AGE_MS) { await restoreOnlineSession(s); return; }
+      clearActiveSession();
+    }
+    restoreLocalSession();
+  } catch (e) { /* ignore */ }
+  finally { restoringSession = false; }
+}
+async function restoreWaitingSession(s) {
+  let room = null;
+  try { room = await getRoomById(s.roomId); } catch (e) { room = null; }
+  const uid = getUid();
+  if (room && room.status === 'playing' && (room.cho_id === uid || room.han_id === uid)) {
+    // 기다리는 사이 상대가 입장해 대국이 시작된 방 → 대국으로 바로 복귀
+    await restoreOnlineSession({ ...s, mode: 'online', mySide: room.cho_id === uid ? 'cho' : 'han', leaveCount: 0, leftAt: null });
+    return;
+  }
+  if (!room || room.status !== 'waiting' || room.cho_id !== uid) {
+    clearActiveSession();
+    if (room && room.status === 'finished') toast('대기하던 방이 종료되었어요');
+    return;
+  }
+  goLobby();
+  showWaiting(room, !!room.is_public, s.password || '', { restored: true, quick: !!s.quick });
+  if (s.quick) armBotFallback(room);
+  toast(LEAVE_RESTORE_TOAST);
+}
+async function finishRoomByLeave(room, loserSide, reason) {
+  try {
+    return await patchRoomWithRetry(room.id, (cur) => {
+      if (cur.status !== 'playing') return null;
+      const bs = cur.board_state || {};
+      const lc = { cho: 0, han: 0, ...(bs.leaveCount || {}) };
+      const la = { cho: null, han: null, ...(bs.leaveAt || {}) };
+      if (reason === 'leave3') lc[loserSide] = Math.max(lc[loserSide] || 0, LEAVE_LIMIT);
+      return { status: 'finished', winner: other(loserSide), end_reason: reason, board_state: { ...bs, leaveCount: lc, leaveAt: la }, updated_at: new Date().toISOString() };
+    });
+  } catch (e) { return null; }
+}
+async function restoreOnlineSession(s) {
+  let room = null;
+  try { room = await getRoomById(s.roomId); } catch (e) { room = null; }
+  const uid = getUid();
+  if (!room) { clearActiveSession(); toast('진행 중인 대국 정보를 찾을 수 없어요'); return; }
+  const mySide = room.cho_id === uid ? 'cho' : (room.han_id === uid ? 'han' : (s.mySide || 'cho'));
+  if (room.status === 'waiting') {
+    if (room.cho_id === uid) {
+      goLobby();
+      showWaiting(room, !!room.is_public, s.password || '', { restored: true, quick: !!s.quick });
+      if (s.quick) armBotFallback(room);
+      toast(LEAVE_RESTORE_TOAST);
+    } else clearActiveSession();
+    return;
+  }
+  if (room.status === 'finished') {
+    const myLossByLeave = (room.end_reason === 'leave3' || room.end_reason === 'leave40') && room.winner && room.winner !== mySide;
+    if (myLossByLeave) { startOnlineFromRoom(room, mySide, { resume: true }); return; } // 결과 모달 확인 후 세션 정리
+    clearActiveSession();
+    return;
+  }
+  if (room.status !== 'playing') { clearActiveSession(); return; }
+  const now = Date.now();
+  const lv = leaveStateFromRoom(room);
+  const localCount = Number(s.leaveCount) || 0;
+  const myCount = Math.max(lv.count[mySide] || 0, localCount);
+  const localLeftAt = Number(s.leftAt) || 0;
+  const myLeftAt = localLeftAt || (lv.at[mySide] || 0);
+  if (myCount >= LEAVE_LIMIT) {
+    await finishRoomByLeave(room, mySide, 'leave3');
+    startOnlineFromRoom({ ...room, status: 'finished', winner: other(mySide), end_reason: 'leave3' }, mySide, { resume: true });
+    return;
+  }
+  if (myLeftAt && now - myLeftAt >= LEAVE_RETURN_MS) {
+    await finishRoomByLeave(room, mySide, 'leave40');
+    startOnlineFromRoom({ ...room, status: 'finished', winner: other(mySide), end_reason: 'leave40' }, mySide, { resume: true });
+    return;
+  }
+  // 40초 이내 복귀 성공 → 대국 복귀 + leaveAt 해제 + 경고 배너
+  startOnlineFromRoom(room, mySide, { resume: true });
+  syncLeaveStateAfterResume(room, mySide, myCount);
+  if (myCount > 0) showLeaveResumeBanner(myCount);
+  else toast(LEAVE_RESTORE_TOAST);
+}
+function syncLeaveStateAfterResume(room, mySide, myCount) {
+  const g = S.game;
+  const s = getActiveSession() || {};
+  s.leaveCount = myCount; s.leftAt = null; s.pendingLeave = false; s.savedAt = Date.now();
+  lsSet(SESSION_KEY, JSON.stringify(s));
+  if (!g || g.mode !== 'online' || !g.room) return;
+  patchRoomWithRetry(room.id, (cur) => {
+    if (cur.status !== 'playing') return null;
+    const bs = cur.board_state || {};
+    const lc = { cho: 0, han: 0, ...(bs.leaveCount || {}) };
+    const la = { cho: null, han: null, ...(bs.leaveAt || {}) };
+    const want = Math.max(lc[mySide] || 0, myCount);
+    const needCount = want !== (lc[mySide] || 0);
+    const needAt = !!la[mySide];
+    if (!needCount && !needAt) return null;
+    lc[mySide] = want; la[mySide] = null;
+    return { board_state: { ...bs, leaveCount: lc, leaveAt: la } };
+  }).then((row) => { if (row && S.game === g) handleRemoteRoom(row); }).catch(() => { /* ignore */ });
+}
+function restoreBotSession(s) {
+  if (!s || !s.boardState || !s.boardState.board) { clearActiveSession(); return false; }
+  const mySide = s.mySide === 'han' ? 'han' : 'cho';
+  const now = Date.now();
+  const count = Number(s.leaveCount) || 0;
+  const leftAt = Number(s.leftAt) || 0;
+  const turn = s.turn || s.boardState.turn || 'cho';
+  const st = deserializeState(s.boardState, turn);
+  st.gameId = s.boardState.gameId || randomId();
+  st.timerSec = typeof s.timerSec === 'number' ? s.timerSec : (typeof s.boardState.timerSec === 'number' ? s.boardState.timerSec : myTimerSec());
+  const me = (s.players && s.players[mySide]) || myPlayer();
+  const oppSaved = s.players && s.players[other(mySide)];
+  const bi = s.botIdentity || null;
+  const opp = oppSaved || { id: (bi && bi.id) || 'bot', nick: (bi && bi.nick) || '상대', rank: (bi && bi.rank) || '18급', avatar: (bi && bi.avatar) || 'dongne_gosu', lines: null, skin: 'wood', isBot: true };
+  const players = { cho: mySide === 'cho' ? { ...me, isMe: true } : { ...opp }, han: mySide === 'han' ? { ...me, isMe: true } : { ...opp } };
+  ensureNickname();
+  clearLocalSession();
+  beginGame({ mode: 'bot', mySide, state: st, players, room: null, bot: { identity: bi || { id: opp.id, nick: opp.nick, rank: opp.rank, avatar: opp.avatar } }, setup: null });
+  const g = S.game;
+  g.moves = (s.moves || []).slice();
+  g.history = [];
+  applyRemainingTimer(s.remainMs);
+  renderAll(); updateStatusForStatus(getStatus(g.state));
+  if (count >= LEAVE_LIMIT || (leftAt && now - leftAt >= LEAVE_RETURN_MS)) {
+    const reason = count >= LEAVE_LIMIT ? 'leave3' : 'leave40';
+    finishGame(other(mySide), reason, { delay: 350 });
+    return true;
+  }
+  writeSessionSnapshot({ mode: 'bot', isBot: true, roomId: null, leaveCount: count, leftAt: null, lastLeaveAt: Number(s.lastLeaveAt) || 0, pendingLeave: false });
+  if (count > 0) showLeaveResumeBanner(count);
+  else toast(LEAVE_RESTORE_TOAST);
+  return true;
+}
+function restoreLocalSession() {
+  const s = getLocalSession();
+  if (!s) return false;
+  if (s.mode !== 'ai' || !s.board || !s.players) { clearLocalSession(); return false; }
+  if (Date.now() - (Number(s.savedAt) || 0) > LOCAL_SESSION_MAX_AGE_MS) { clearLocalSession(); return false; }
+  const level = s.level || '초급';
+  const mySide = s.mySide === 'han' ? 'han' : 'cho';
+  const st = deserializeState({ board: s.board, setup: s.setup, lastMove: s.lastMove || null, passCount: s.passCount || 0, gameId: s.gameId || null, timerSec: s.timerSec, timeouts: s.timeouts }, s.turn || 'cho');
+  st.gameId = s.gameId || randomId();
+  clearActiveSession();
+  beginGame({ mode: 'ai', level, mySide, state: st, players: s.players, setup: null });
+  const g = S.game;
+  g.moves = (s.moves || []).slice();
+  g.history = (s.history || []).slice(-30).map((h) => ({ state: h.state, moves: (h.moves || []).slice() }));
+  renderAll(); updateStatusForStatus(getStatus(g.state));
+  applyRemainingTimer(s.remainMs);
+  toast(AI_RESTORE_TOAST);
+  saveLocalSession();
+  return true;
+}
+/** 테스트/디버그: 이탈 카운트·leftAt를 로컬 세션과 서버(board_state)에 직접 세팅 */
+function debugSetLeave({ count = null, leftAt = null, side = null } = {}) {
+  const g = S.game;
+  const s = getActiveSession();
+  const sd = side || (g && g.mySide) || 'cho';
+  if (s && (!s.mySide || s.mySide === sd)) {
+    if (count != null) s.leaveCount = count;
+    if (leftAt != null) s.leftAt = leftAt;
+    s.savedAt = Date.now();
+    lsSet(SESSION_KEY, JSON.stringify(s));
+  }
+  if (g && g.mode === 'online' && g.room) {
+    return patchRoomWithRetry(g.room.id, (cur) => {
+      const bs = cur.board_state || {};
+      const lc = { cho: 0, han: 0, ...(bs.leaveCount || {}) };
+      const la = { cho: null, han: null, ...(bs.leaveAt || {}) };
+      if (count == null && leftAt == null) return null;
+      if (count != null) lc[sd] = count;
+      if (leftAt != null) la[sd] = leftAt;
+      return { board_state: { ...bs, leaveCount: lc, leaveAt: la } };
+    }).then((row) => { if (row && S.game === g) g.room = row; return !!row; }).catch(() => false);
+  }
+  return Promise.resolve(true);
+}
+
 // ══════════════════════════ 화면 전환 ══════════════════════════
 function showScreen(name) {
   S.screen = name;
   document.querySelectorAll('.screen').forEach((el) => el.classList.toggle('active', el.id === 'screen-' + name));
+  // BGM: 홈·로비·대기실 0.36 · 대국 화면 0.18 덕킹
+  try { setBgmScene(name === 'game' ? 'game' : 'lobby'); } catch (e) { /* ignore */ }
 }
 
 function goHome() {
+  const hadWaiting = !!S.waiting;
+  stopOppLeaveWatch(); hideLeaveBanner();
   stopOnlineSync(); stopWaiting(); stopTimer(); closeModal(); clearSetupPhase();
+  if (hadWaiting) clearActiveSession();
   S.game = null; S.trialAvatar = null;
   showScreen('home'); renderHome();
+  guardLeave();
 }
 
 // ══════════════════════════ 보드/이펙트 ══════════════════════════
-function boardSVG() {
-  const svg = $('board-svg');
+function boardSVGMarkup() {
   const L = [];
   const line = (x1, y1, x2, y2, w = 4.6, op = 0.9) => L.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#2e1808" stroke-width="${w}" stroke-opacity="${op}" stroke-linecap="round"/>`);
   // 바깥 테두리 (이중)
@@ -1183,7 +2014,11 @@ function boardSVG() {
     const x = 50 + cx * 100, y = 50 + cy * 100;
     L.push(`<circle cx="${x}" cy="${y}" r="5" fill="none" stroke="#4a2710" stroke-width="2.4" opacity=".65"/>`);
   }
-  svg.innerHTML = L.join('');
+  return L.join('');
+}
+function boardSVG() {
+  const svg = $('board-svg');
+  if (svg) svg.innerHTML = boardSVGMarkup();
 }
 
 function displayXY(x, y) { return S.flipped ? [8 - x, 9 - y] : [x, y]; }
@@ -1630,7 +2465,7 @@ function handleTimeout() {
     const winner = other(side);
     toast('⏰ 3회 시간 초과 — 시간패!');
     if (g.mode === 'online' && g.room) {
-      const patch = { status: 'finished', winner, end_reason: 'timeout', board_state: serializeState(g.state), updated_at: new Date().toISOString() };
+      const patch = { status: 'finished', winner, end_reason: 'timeout', board_state: { ...serializeState(g.state), ...leaveMeta(g.room) }, updated_at: new Date().toISOString() };
       updateRoom(g.room.id, patch, { expectTurn: side, expectStatus: 'playing' }).then((row) => { if (row) g.room = row; }).catch(() => {});
     }
     finishGame(winner, 'timeout', { delay: 350 });
@@ -1640,7 +2475,7 @@ function handleTimeout() {
     const winner = other(side);
     toast('⏰ 시간 초과 — 장군을 받는 중이라 시간패!');
     if (g.mode === 'online' && g.room) {
-      const patch = { status: 'finished', winner, end_reason: 'timeout', board_state: serializeState(g.state), updated_at: new Date().toISOString() };
+      const patch = { status: 'finished', winner, end_reason: 'timeout', board_state: { ...serializeState(g.state), ...leaveMeta(g.room) }, updated_at: new Date().toISOString() };
       updateRoom(g.room.id, patch, { expectTurn: side, expectStatus: 'playing' }).then((row) => { if (row) g.room = row; }).catch(() => {});
     }
     finishGame(winner, 'timeout', { delay: 350 });
@@ -1658,6 +2493,7 @@ function stopSetupTicker() {
   if (sp) {
     if (sp.timer) { clearInterval(sp.timer); sp.timer = null; }
     if (sp.botTimer) { clearTimeout(sp.botTimer); sp.botTimer = null; }
+    if (sp.botTimerAccept) { clearTimeout(sp.botTimerAccept); sp.botTimerAccept = null; }
   }
 }
 function clearSetupPhase() {
@@ -1666,7 +2502,6 @@ function clearSetupPhase() {
   const host = $('setup-overlay');
   if (host) { host.classList.add('hidden'); host.innerHTML = ''; }
 }
-
 function buildSetupState(choSetup, hanSetup, gameIdHint = null) {
   const g = S.game;
   const old = (g && g.state) || {};
@@ -1686,9 +2521,98 @@ function applySetupPreview() {
   const choPick = sp.mySide === 'cho' ? myPick : oppPick;
   const hanPick = sp.mySide === 'cho' ? oppPick : myPick;
   g.state = buildSetupState(choPick, hanPick);
+  // 턴 시간: 합의된 값(또는 내 제안/방 기본값)을 현재 판에 반영
+  g.state.timerSec = setupEffectiveTimer(sp);
   g.moves = [];
   clearSelection(); S.hint = null; S.landed = null;
   renderAll();
+}
+
+// ── ⏱ 턴 시간 합의 (온라인: 양쪽 합의 필수 · 봇: 0.5~1초 뒤 자동 수락) ──
+function setupTimerAgreed(sp) {
+  if (!sp) return false;
+  if (sp.mode === 'bot') return sp.oppTimer != null && sp.myTimer != null && sp.oppTimer === sp.myTimer;
+  return sp.myTimer != null && sp.oppTimer != null && sp.myTimer === sp.oppTimer;
+}
+function setupEffectiveTimer(sp) {
+  if (sp && sp.myTimer != null && sp.oppTimer != null && sp.myTimer === sp.oppTimer) return sp.myTimer;
+  if (sp && sp.myTimer != null) return sp.myTimer;
+  if (sp && sp.oppTimer != null) return sp.oppTimer;
+  return typeof (sp && sp.timerSec) === 'number' ? sp.timerSec : 45;
+}
+function setupTimerUI(sp) {
+  let state = '', actions = '';
+  if (sp.mode === 'bot') {
+    state = setupTimerAgreed(sp) ? `✅ ${timerLabel(sp.myTimer)}으로 수락됐어요` : `${timerLabel(sp.myTimer)} 선택됨 · 상대가 곧 수락해요…`;
+  } else if (setupTimerAgreed(sp)) {
+    state = `✅ 턴 시간 합의 완료: ${timerLabel(sp.myTimer)}`;
+  } else if (sp.myTimer == null && sp.oppTimer != null) {
+    state = `상대는 ${timerLabel(sp.oppTimer)}를 원해요 · 같은 시간을 고르거나 수락을 눌러 주세요`;
+    actions = `<button class="setup-timer-btn accept" id="setup-timer-accept" data-sec="${sp.oppTimer}">✅ 상대 시간(${timerLabel(sp.oppTimer)}) 수락</button>`;
+  } else if (sp.myTimer != null && sp.oppTimer == null) {
+    state = `내 제안: ${timerLabel(sp.myTimer)} · 상대 선택을 기다리는 중…`;
+  } else if (sp.myTimer != null && sp.oppTimer != null && sp.myTimer !== sp.oppTimer) {
+    state = `⚠️ 의견이 달라요 — 상대는 ${timerLabel(sp.oppTimer)}를 원해요`;
+    actions = `<button class="setup-timer-btn accept" id="setup-timer-accept" data-sec="${sp.oppTimer}">✅ 상대 시간(${timerLabel(sp.oppTimer)}) 수락</button><button class="setup-timer-btn reoffer" id="setup-timer-reoffer" data-sec="${sp.myTimer}">↺ 내 ${timerLabel(sp.myTimer)}로 다시 제안</button>`;
+  } else {
+    state = '턴 시간을 골라 주세요';
+  }
+  if (sp.pastDeadline && !setupTimerAgreed(sp) && sp.mode === 'online') state = `⏰ 시간이 지났어요 — ${state}`;
+  return { state, actions };
+}
+function updateSetupTimerUI() {
+  const sp = S.setupPhase; if (!sp || !sp.active) return;
+  const chips = $('setup-timer'); if (!chips) return;
+  chips.querySelectorAll('.timer-opt').forEach((b) => b.classList.toggle('selected', Number(b.dataset.sec) === sp.myTimer));
+  const ui = setupTimerUI(sp);
+  const stEl = $('setup-timer-state'); if (stEl) { stEl.textContent = ui.state; stEl.classList.toggle('agreed', setupTimerAgreed(sp)); }
+  const act = $('setup-timer-actions');
+  if (act) {
+    act.innerHTML = ui.actions;
+    const acc = $('setup-timer-accept'); if (acc) acc.onclick = () => { Audio.playSelect(); proposeSetupTimer(Number(acc.dataset.sec)); };
+    const re = $('setup-timer-reoffer'); if (re) re.onclick = () => { Audio.playSelect(); proposeSetupTimer(Number(re.dataset.sec), { force: true }); };
+  }
+}
+function ensureBotTimerAccept() {
+  const sp = S.setupPhase; if (!sp || sp.mode !== 'bot') return;
+  if (sp.botTimerAccept) clearTimeout(sp.botTimerAccept);
+  sp.botTimerAccept = setTimeout(() => {
+    const cur = S.setupPhase;
+    if (!cur || cur !== sp || !cur.active || cur.mode !== 'bot') return;
+    cur.botTimerAccept = null;
+    cur.oppTimer = cur.myTimer;
+    cur.oppConfirmed = true;
+    updateSetupStatus(); updateSetupTimerUI(); applySetupPreview();
+    if (cur.confirmed) { cur.confirmed = true; finishLocalSetup(); }
+  }, 600 + Math.random() * 400);
+}
+/** 내 턴 시간 제안/수락 → 온라인은 방(board_state.setupPhase.tCho/tHan)에 동기화 */
+async function proposeSetupTimer(v, { force = false } = {}) {
+  const sp = S.setupPhase, g = S.game;
+  if (!sp || !sp.active || !isTimerOpt(v)) return;
+  sp.myTimer = v; lsSet(TIMER_KEY, String(v));
+  if (sp.mode === 'bot') {
+    sp.oppTimer = null; sp.oppConfirmed = false;
+    applySetupPreview(); updateSetupStatus(); updateSetupTimerUI();
+    if (sp.confirmed) { /* 확정 후에도 시간 변경 가능 → 봇 재수락 대기 */ }
+    ensureBotTimerAccept();
+    return;
+  }
+  if (sp.mode !== 'online') { applySetupPreview(); updateSetupStatus(); updateSetupTimerUI(); return; }
+  applySetupPreview(); updateSetupTimerUI();
+  const side = sp.mySide, roomId = g.room && g.room.id; if (!roomId) return;
+  const key = side === 'cho' ? 'tCho' : 'tHan';
+  try {
+    const row = await patchRoomWithRetry(roomId, (cur) => {
+      const bs = cur.board_state || {};
+      const cs = bs.setupPhase || {};
+      if (cs.done || cs.active === false) return null;
+      if (cs[key] === v && !force) return null;
+      return { board_state: { ...bs, setupPhase: { ...cs, [key]: v, tBump: Date.now() } } };
+    });
+    if (row && S.game === g && S.setupPhase === sp) handleRemoteRoom(row);
+    else if (!row) { try { const r = await getRoomById(roomId); if (r && S.game === g && S.setupPhase === sp) handleRemoteRoom(r); } catch (e) { /* ignore */ } }
+  } catch (e) { /* 폴링이 재시도 */ }
 }
 
 function renderSetupOverlay() {
@@ -1713,6 +2637,8 @@ function renderSetupOverlay() {
     </button>`;
   }).join('');
   const remain = Math.max(0, Math.ceil((sp.deadline - Date.now()) / 1000));
+  const showTimer = sp.mode === 'online' || sp.mode === 'bot';
+  const tui = showTimer ? setupTimerUI(sp) : { state: '', actions: '' };
   host.innerHTML = `<div class="setup-card${remain <= 3 ? ' urgent' : ''}" id="setup-card">
     <div class="setup-head">
       <span class="setup-kicker">${esc(modeTag)}</span>
@@ -1731,6 +2657,11 @@ function renderSetupOverlay() {
       </div>
     </div>
     <div class="setup-picks" id="setup-picks">${picks}</div>
+    ${showTimer ? `<div class="setup-timer" id="setup-timer">
+      <div class="setup-timer-cap"><b>⏱ 턴 시간</b><span id="setup-timer-state" class="${setupTimerAgreed(sp) ? 'agreed' : ''}">${esc(tui.state)}</span></div>
+      ${timerChipsHTML(sp.myTimer, 'data-setup-timer="1"')}
+      <div class="setup-timer-actions" id="setup-timer-actions">${tui.actions}</div>
+    </div>` : ''}
     <div class="setup-status" id="setup-status"></div>
     <button class="setup-confirm-btn" id="setup-confirm">확정 (대국 시작)</button>
   </div>`;
@@ -1744,9 +2675,14 @@ function renderSetupOverlay() {
     applySetupPreview();
     renderSetupOverlay();
   }));
+  host.querySelectorAll('#setup-timer .timer-opt').forEach((b) => b.addEventListener('click', () => {
+    const cur = S.setupPhase; if (!cur || !cur.active) return;
+    Audio.playSelect(); proposeSetupTimer(Number(b.dataset.sec));
+  }));
   const btn = $('setup-confirm');
   if (btn) btn.addEventListener('click', () => { Audio.playSelect(); confirmSetup(false); });
   updateSetupStatus();
+  updateSetupTimerUI();
 }
 
 /** 오버레이의 상태 문구·확정 버튼만 갱신 (전체 재렌더 없이) */
@@ -1757,13 +2693,17 @@ function updateSetupStatus() {
   let msg = '10초 안에 고르지 않으면 현재 선택으로 자동 시작돼요';
   let btnTxt = '확정 (대국 시작)';
   if (sp.mode === 'online') {
-    if (sp.confirmed && sp.oppConfirmed) msg = '양쪽 확정 완료 — 대국을 시작합니다!';
+    const tAgreed = setupTimerAgreed(sp);
+    if (sp.confirmed && sp.oppConfirmed && tAgreed) msg = '양쪽 확정 완료 — 대국을 시작합니다!';
+    else if (sp.confirmed && sp.oppConfirmed && !tAgreed) msg = '포진은 양쪽 확정! ⏱ 턴 시간만 합의하면 바로 시작해요';
+    else if (sp.confirmed && !tAgreed) { msg = '확정 완료 · 상대의 선택과 턴 시간 합의를 기다리는 중…'; btnTxt = '확정 완료'; }
     else if (sp.confirmed) { msg = '확정 완료 · 상대의 선택을 기다리는 중…'; btnTxt = '확정 완료'; }
     else if (sp.oppConfirmed) msg = '상대가 포진을 확정했어요!';
-    else msg = '양쪽 모두 확정하거나 10초가 지나면 자동 시작!';
+    else msg = '둘 다 포진을 확정하고 턴 시간을 합의하면 시작!';
+    if (sp.pastDeadline && !tAgreed) msg = '⏰ 시간이 지났어요 — 턴 시간 합의를 기다리는 중이에요';
   } else if (sp.mode === 'bot') {
     const oppNick = (g.players[other(sp.mySide)] || {}).nick || '상대';
-    msg = sp.oppConfirmed ? `${oppNick} 포진 확정 ✓` : '상대도 포진을 고르는 중… · 10초 후 자동 시작';
+    msg = sp.oppConfirmed ? `${oppNick} 포진 확정 ✓ · 턴 시간 ${timerLabel(setupEffectiveTimer(sp))}` : '상대도 포진을 고르는 중…';
   } else if (sp.mode === 'local') {
     msg = '2인 함께 · 초(플레이어 1)의 포진을 골라 주세요 · 10초 후 자동 시작';
   }
@@ -1772,6 +2712,7 @@ function updateSetupStatus() {
   btn.disabled = !!sp.confirmed;
   if (card) card.classList.toggle('confirmed', !!sp.confirmed);
   for (const b of document.querySelectorAll('#setup-picks .setup-pick')) b.disabled = !!sp.confirmed;
+  updateSetupTimerUI();
   renderStatus();
 }
 
@@ -1792,8 +2733,10 @@ function startSetupTicker() {
 function handleSetupDeadline() {
   const sp = S.setupPhase; if (!sp || !sp.active) return;
   sp.pastDeadline = true;
-  if (!sp.confirmed) { confirmSetup(true); return; }
+  if (!sp.confirmed) { confirmSetup(true); }
   if (sp.mode !== 'online') return;
+  // 턴 시간 합의가 안 됐으면 기본값으로 밀어붙이지 않고 안내와 함께 합의 대기 상태를 유지한다
+  if (!setupTimerAgreed(sp)) { updateSetupStatus(); return; }
   // 상대가 끊겼거나 응답이 없으면 유예(1.5초) 후 상대 컬럼에 저장된 현재 선택값으로 강제 확정
   if (!sp.oppConfirmed && !sp.forced && Date.now() - sp.deadline >= 1500) {
     sp.forced = true;
@@ -1804,19 +2747,36 @@ function handleSetupDeadline() {
 function openSetupPhase(opts) {
   clearSetupPhase();
   const deadline = typeof opts.deadline === 'number' ? opts.deadline : Date.now() + SETUP_SECONDS * 1000;
+  const mode = opts.mode || 'local';
+  const mySide = opts.mySide || 'cho';
+  const curGameSec = (S.game && S.game.state && typeof S.game.state.timerSec === 'number') ? S.game.state.timerSec : myTimerSec();
+  let myT = null, oppT = null;
+  if (mode === 'online') {
+    let tCho = isTimerOpt(opts.tCho) ? opts.tCho : null;
+    let tHan = isTimerOpt(opts.tHan) ? opts.tHan : null;
+    // 방장(초)이 따로 제안하지 않았으면 방에 저장된 희망 시간(기본 45초)을 초 제안으로 본다
+    if (tCho == null) tCho = isTimerOpt(opts.timerSec) ? opts.timerSec : 45;
+    if (mySide === 'cho') { myT = tCho; oppT = tHan; } else { myT = tHan; oppT = tCho; }
+  } else if (mode === 'bot') {
+    myT = isTimerOpt(opts.timerSec) ? opts.timerSec : myTimerSec();
+    oppT = null;
+  }
   const sp = {
-    active: true, mode: opts.mode, mySide: opts.mySide || 'cho',
+    active: true, mode, mySide,
     pick: SETUPS.includes(opts.pick) ? opts.pick : defaultSetupPick(),
     oppPick: SETUPS.includes(opts.oppPick) ? opts.oppPick : '마상마상',
     confirmed: false, auto: false, oppConfirmed: false,
-    deadline, timer: null, botTimer: null, finalizing: false, forced: false, pastDeadline: false,
+    deadline, timer: null, botTimer: null, botTimerAccept: null, finalizing: false, forced: false, pastDeadline: false,
+    timerSec: isTimerOpt(opts.timerSec) ? opts.timerSec : curGameSec,
+    myTimer: myT, oppTimer: oppT,
   };
   S.setupPhase = sp;
   applySetupPreview();
   renderSetupOverlay();
   startSetupTicker();
-  if (opts.mode === 'bot') {
-    // 봇 상대는 1~2초 뒤 자기 포진을 조용히 확정한다
+  if (mode === 'bot') {
+    // 봇 상대는 0.5~1초 뒤 턴 시간을 그대로 수락하고, 1~2초 뒤 자기 포진을 조용히 확정한다
+    ensureBotTimerAccept();
     sp.botTimer = setTimeout(() => {
       if (S.setupPhase !== sp || !sp.active) return;
       sp.oppConfirmed = true; updateSetupStatus();
@@ -1846,6 +2806,7 @@ function finishLocalSetup() {
   renderAll();
   if (g.mode !== 'spectate') resetTimer();
   if ((g.mode === 'ai' || g.mode === 'bot') && g.state.turn !== g.mySide) scheduleTurnLoop();
+  syncProgress(); // AI 연습전: 첫 수 전 상태도 세션에 저장
   greetAtStart();
 }
 
@@ -1862,6 +2823,7 @@ function adoptFinalSetup(room) {
   endSetupPhase();
   renderAll();
   resetTimer();
+  writeSessionSnapshot();
   greetAtStart();
 }
 
@@ -1890,7 +2852,11 @@ async function confirmSetup(auto = false) {
   sp.confirmed = true; sp.auto = !!auto;
   S.profile.setup = sp.pick; saveProfile(S.profile);
   if (sp.mode !== 'online') {
-    if (sp.mode === 'bot') sp.oppConfirmed = true;
+    if (sp.mode === 'bot') {
+      // 봇이 턴 시간을 수락할 때까지 0.5~1초 기다렸다가 시작
+      if (!setupTimerAgreed(sp)) { updateSetupStatus(); updateSetupTimerUI(); ensureBotTimerAccept(); return; }
+      sp.oppConfirmed = true;
+    }
     finishLocalSetup();
     return;
   }
@@ -1918,12 +2884,15 @@ function finalizeOnlineSetup(room) {
   const bs = room.board_state || {};
   const spg = bs.setupPhase || {};
   if (spg.done) { adoptFinalSetup(room); return; }
+  if (!(isTimerOpt(spg.tCho) && spg.tCho === spg.tHan)) return; // 턴 시간 합의 전에는 시작하지 않는다
   if (sp.finalizing) return;
   sp.finalizing = true;
+  const tSec = spg.tCho;
   const choSetup = SETUPS.includes(room.cho_setup) ? room.cho_setup : '마상마상';
   const hanSetup = SETUPS.includes(room.han_setup) ? room.han_setup : '마상마상';
   const st = buildSetupState(choSetup, hanSetup, bs.gameId);
-  const finalBS = { ...serializeState(st), setupPhase: { active: false, done: true, cho: true, han: true, deadline: sp.deadline } };
+  st.timerSec = tSec;
+  const finalBS = { ...serializeState(st), ...leaveMeta(room), setupPhase: { active: false, done: true, cho: true, han: true, tCho: tSec, tHan: tSec, deadline: sp.deadline } };
   patchRoomWithRetry(g.room.id, (cur) => {
     const cbs = cur.board_state || {};
     if (cbs.setupPhase && cbs.setupPhase.done) return null;
@@ -1946,12 +2915,15 @@ async function forceFinalizeOnlineSetup() {
       const bs = cur.board_state || {};
       const cs = bs.setupPhase || {};
       if (cs.done) return null;
+      if (!(isTimerOpt(cs.tCho) && cs.tCho === cs.tHan)) return null;
+      const tSec = cs.tCho;
       const choSetup = SETUPS.includes(cur.cho_setup) ? cur.cho_setup : '마상마상';
       const hanSetup = SETUPS.includes(cur.han_setup) ? cur.han_setup : '마상마상';
       const st = buildSetupState(choSetup, hanSetup, bs.gameId);
+      st.timerSec = tSec;
       return {
         cho_setup: choSetup, han_setup: hanSetup,
-        board_state: { ...serializeState(st), setupPhase: { active: false, done: true, cho: true, han: true, deadline: sp.deadline } },
+        board_state: { ...serializeState(st), ...leaveMeta(cur), setupPhase: { active: false, done: true, cho: true, han: true, tCho: tSec, tHan: tSec, deadline: sp.deadline } },
         moves: [], turn: 'cho', status: 'playing', winner: null, end_reason: null,
       };
     });
@@ -2010,7 +2982,9 @@ function beginGame({ mode, level = null, mySide = null, state, players, room = n
   $('toolbar').classList.toggle('spec-mode', mode === 'spectate');
   updateChatBadge(); updateHunsuUI();
   showScreen('game');
+  guardEnter(mode === 'spectate' ? 'spectate' : 'game');
   boardSVG();
+  fitBoard(); requestAnimationFrame(fitBoard);
   applyGameTimer();
   if (setup) {
     // 매칭 성사 직후: 보드 위 다크 월넛 포진 선택 오버레이 (확정/10초 후 대국 시작)
@@ -2028,6 +3002,8 @@ function beginGame({ mode, level = null, mySide = null, state, players, room = n
 function startAI(level) {
   const aiAvatar = AI_CHARACTERS[level] || 'dongne_gosu';
   const aiChar = characterById(aiAvatar);
+  clearActiveSession(); // AI 연습전을 새로 시작하면 온라인 세션은 종료
+  clearLocalSession();
   if (S.trialAvatar) { /* 체험 캐릭터 유지 */ } else ensureNickname();
   const hanSetup = SETUPS[Math.floor(Math.random() * SETUPS.length)];
   const st = createInitialState(defaultSetupPick(), hanSetup);
@@ -2043,6 +3019,7 @@ function startAI(level) {
 
 function startLocal() {
   ensureNickname();
+  clearActiveSession(); clearLocalSession();
   const st = createInitialState(defaultSetupPick(), '마상마상');
   st.gameId = randomId(); st.timerSec = myTimerSec(); st.timeouts = { cho: 0, han: 0 };
   const me = myPlayer();
@@ -2064,6 +3041,7 @@ function makeBotIdentity() {
 
 function startBotGame(room = null) {
   ensureNickname();
+  clearLocalSession();
   consumeStarForGame(); // 빠른 매칭(봇 폴백 포함) 1판 → 별 1개 차감
   const ident = makeBotIdentity();
   const botSetup = SETUPS[Math.floor(Math.random() * SETUPS.length)];
@@ -2073,8 +3051,10 @@ function startBotGame(room = null) {
   const opp = { id: ident.id, nick: ident.nick, rank: ident.rank, avatar: ident.avatar, lines: null, skin: 'wood', isBot: true };
   beginGame({
     mode: 'bot', mySide: 'cho', state: st, players: { cho: me, han: opp }, room, bot: { identity: ident },
-    setup: { mode: 'bot', mySide: 'cho', pick: defaultSetupPick(), oppPick: botSetup },
+    setup: { mode: 'bot', mySide: 'cho', pick: defaultSetupPick(), oppPick: botSetup, timerSec: st.timerSec },
   });
+  // 봇 폴백 대전도 이탈 3회·40초 규칙 대상 — 보드 스냅샷을 세션에 함께 저장(새 판은 이탈 기록 리셋)
+  writeSessionSnapshot({ mode: 'bot', isBot: true, leaveCount: 0, leftAt: null, lastLeaveAt: 0, pendingLeave: false });
 }
 
 function updateChatPanelVisibility() {
@@ -2162,6 +3142,7 @@ function commitMove(move) {
   applyMoveEffects({ prevState, state: ns, move: entry, mover, status });
   setTimeout(() => { if (S.landed === move.to) { S.landed = null; renderPieces(); } }, 340);
   resetTimer(); updateStatusForStatus(status);
+  if (!status.over) syncProgress();
 
   if (status.over) {
     const o = resolveOutcome(status, ns);
@@ -2194,6 +3175,7 @@ function doPass(silent = false, fromTimeout = false) {
   clearSelection(); S.hint = null; S.landed = null;
   const status = getStatus(ns);
   renderAll(); Audio.playPass(); resetTimer(); updateStatusForStatus(status);
+  if (!status.over) syncProgress();
   if (status.over) {
     const o = resolveOutcome(status, ns);
     if (g.mode === 'online') sendOnlineMove(entry, ns, status, o);
@@ -2255,6 +3237,7 @@ function doUndo() {
   clearSelection(); S.hint = null; S.landed = null;
   renderAll(); resetTimer();
   Audio.playSelect();
+  saveLocalSession(); // 무르기 후 AI 대국 상태도 세션에 반영
   toast('한 수 무렀어요');
 }
 
@@ -2273,20 +3256,24 @@ function doHint() {
   }, 30);
 }
 
+function doResignNow() {
+  const g = S.game; if (!g || g.over) return;
+  const side = g.mode === 'local' ? g.state.turn : g.mySide;
+  const loser = side;
+  const winner = other(loser);
+  if (g.mode === 'online' && g.room) {
+    const patch = { status: 'finished', winner, end_reason: 'resign', updated_at: new Date().toISOString() };
+    updateRoom(g.room.id, patch, { expectStatus: 'playing' }).then((row) => { if (row) g.room = row; }).catch(() => {});
+  }
+  finishGame(winner, 'resign', { delay: 300 });
+}
+
 function doResign() {
   const g = S.game; if (!g || g.over) return;
   const side = g.mode === 'local' ? g.state.turn : g.mySide;
   openConfirm({
     title: '🏳 기권하시겠어요?', text: `${side === 'cho' ? '초' : '한'} 측 기권으로 대국이 끝납니다.`, okText: '기권', danger: true,
-    onOk: () => {
-      const loser = side;
-      const winner = other(loser);
-      if (g.mode === 'online' && g.room) {
-        const patch = { status: 'finished', winner, end_reason: 'resign', updated_at: new Date().toISOString() };
-        updateRoom(g.room.id, patch, { expectStatus: 'playing' }).then((row) => { if (row) g.room = row; }).catch(() => {});
-      }
-      finishGame(winner, 'resign', { delay: 300 });
-    },
+    onOk: () => { doResignNow(); },
   });
 }
 
@@ -2297,7 +3284,7 @@ async function sendOnlineMove(entry, ns, status, outcome) {
   const moverSide = entry.side;
   try {
     const patch = {
-      board_state: serializeState(ns), moves: g.moves, turn: ns.turn, updated_at: new Date().toISOString(),
+      board_state: { ...serializeState(ns), ...leaveMeta(g.room) }, moves: g.moves, turn: ns.turn, updated_at: new Date().toISOString(),
     };
     if (status.over && outcome) { patch.status = 'finished'; patch.winner = outcome.winner; patch.end_reason = outcome.reason; }
     const row = await updateRoom(g.room.id, patch, { expectTurn: moverSide, expectStatus: 'playing' });
@@ -2328,6 +3315,7 @@ function adoptRoomState(room) {
   }
   clearSelection(); S.hint = null;
   renderAll();
+  writeSessionSnapshot();
   if (room.status === 'finished' && !g.over) finishGame(room.winner ?? null, room.end_reason || 'resign', { delay: 400 });
 }
 
@@ -2353,7 +3341,7 @@ function startOnlineSync(room) {
     const g = S.game;
     if (!g || g.mode !== 'online' || !g.room || g.room.id !== sync.roomId) return;
     sync.ticks++;
-    if (sync.rtConnected && sync.ticks % 4 !== 0) return; // realtime 정상이면 6초마다 안전 확인
+    if (sync.rtConnected && sync.ticks % 2 !== 0) return; // realtime 정상이면 3초마다 안전 확인
     try {
       const r = await getRoomById(sync.roomId);
       if (r) handleRemoteRoom(r);
@@ -2375,15 +3363,33 @@ function handleRemoteRoom(room) {
     startOnlineFromRoom(room, mySide);
     return;
   }
-  // ── 포진 선택 단계(온라인): 양쪽 확정/자동 확정 동기화 ──
+  // ── 이탈 규칙(온라인): 상대 3회 이탈·40초 미복귀 → 내 승리 / 내 3회 이탈 → 내 패배 ──
+  if (room.status === 'playing' && !g.over) {
+    const lv = leaveStateFromRoom(room);
+    const meSide = g.mySide, oppSide = other(g.mySide);
+    if (lv.count[meSide] >= LEAVE_LIMIT) { forfeitByLeave(meSide, 'leave3', { skipServer: true }); return; }
+    if (lv.count[oppSide] >= LEAVE_LIMIT) { finalizeWinByOppLeave('leave3', room); return; }
+    if (lv.at[oppSide]) {
+      if (Date.now() - lv.at[oppSide] >= LEAVE_RETURN_MS) { finalizeWinByOppLeave('leave40', room); return; }
+      startOppLeaveWatch(oppSide, lv.at[oppSide], lv.count[oppSide] || 1);
+    } else if (leaveWatch) {
+      stopOppLeaveWatch();
+      toast('상대가 돌아왔어요');
+    }
+  }
+  // ── 포진 선택 단계(온라인): 양쪽 확정/자동 확정 + 턴 시간 합의 동기화 ──
   const sp = S.setupPhase;
   if (sp && sp.active && sp.mode === 'online') {
     const spg = (room.board_state && room.board_state.setupPhase) || {};
     const myCol = sp.mySide === 'cho' ? 'cho_setup' : 'han_setup';
     const oppCol = sp.mySide === 'cho' ? 'han_setup' : 'cho_setup';
     if (spg.done) { adoptFinalSetup(room); return; }
+    const sig0 = `${sp.myTimer}|${sp.oppTimer}|${sp.confirmed}|${sp.oppConfirmed}`;
     if (SETUPS.includes(room[oppCol])) sp.oppPick = room[oppCol];
     sp.oppConfirmed = !!spg[other(sp.mySide)];
+    const myKey = sp.mySide === 'cho' ? 'tCho' : 'tHan', oppKey = sp.mySide === 'cho' ? 'tHan' : 'tCho';
+    if (isTimerOpt(spg[oppKey])) sp.oppTimer = spg[oppKey];
+    if (isTimerOpt(spg[myKey]) && sp.myTimer == null) sp.myTimer = spg[myKey];
     if (sp.confirmed && !spg[sp.mySide]) {
       // 내 확정 표시가 다른 패치에 덮였으면 다시 올린다
       patchRoomWithRetry(room.id, (cur) => {
@@ -2394,9 +3400,21 @@ function handleRemoteRoom(room) {
       }).then((row) => { if (row && S.game === g && S.setupPhase === sp) handleRemoteRoom(row); }).catch(() => { /* 폴링이 재시도 */ });
       return;
     }
+    if (sp.myTimer != null && spg[myKey] == null) {
+      // 내 턴 시간 제안이 덮였으면 다시 올린다
+      const tv = sp.myTimer;
+      patchRoomWithRetry(room.id, (cur) => {
+        const cbs = cur.board_state || {}; const cs = cbs.setupPhase || {};
+        if (cs.done || isTimerOpt(cs[myKey])) return null;
+        return { board_state: { ...cbs, setupPhase: { ...cs, [myKey]: tv } } };
+      }).then((row) => { if (row && S.game === g && S.setupPhase === sp) handleRemoteRoom(row); }).catch(() => { /* 폴링 */ });
+    }
+    const sig1 = `${sp.myTimer}|${sp.oppTimer}|${sp.confirmed}|${sp.oppConfirmed}`;
+    if (sig0 !== sig1) renderSetupOverlay();
     updateSetupStatus();
-    if (spg.cho && spg.han) { finalizeOnlineSetup(room); return; }
     applySetupPreview();
+    const tAgreed = isTimerOpt(spg.tCho) && spg.tCho === spg.tHan;
+    if (spg.cho && spg.han && tAgreed) { finalizeOnlineSetup(room); return; }
     return;
   }
   if (g.over) return;
@@ -2423,6 +3441,7 @@ function handleRemoteRoom(room) {
     applyMoveEffects({ prevState: lastPrev, state: g.state, move: lastMove, mover, status });
     setTimeout(() => { if (S.landed === lastMove.to) { S.landed = null; renderPieces(); } }, 340);
     resetTimer(); updateStatusForStatus(status);
+    writeSessionSnapshot();
     if (room.status === 'finished') {
       const o = status.over ? resolveOutcome(status, g.state) : { winner: room.winner ?? null, reason: room.end_reason || 'finished' };
       finishGame(o.winner, o.reason, { delay: 900 });
@@ -2463,18 +3482,21 @@ function goLobby() {
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function genCode() { let s = ''; for (let i = 0; i < 6; i++) s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]; return s; }
 
-async function createPublicRoomWithRetry(isPublic = true) {
+async function createPublicRoomWithRetry(isPublic = true, password = '') {
   ensureNickname();
   const uid = getUid();
   const pick = defaultSetupPick();
   const st = createInitialState(pick, '마상마상'); st.gameId = randomId(); st.timerSec = myTimerSec(); st.timeouts = { cho: 0, han: 0 };
+  // 방 비밀번호(선택) — 비밀번호 컬럼이 없는 기존 스키마를 깨지 않도록 board_state 의 여분 메타 필드에 해시를 넣는다
+  const passMeta = password ? await makeRoomPassMeta(password) : null;
+  const boardState = passMeta ? { ...serializeState(st), roomPass: passMeta } : serializeState(st);
   for (let attempt = 0; attempt < 4; attempt++) {
     const code = genCode();
     try {
       const row = await createRoom({
         room_code: code, status: 'waiting',
         cho_id: uid, cho_nick: S.profile.nickname, cho_rank: rankName(S.rank.level), cho_avatar: effectiveAvatar(), cho_setup: pick,
-        cho_lines: myLines(), cho_skin: mySkin(), turn: 'cho', board_state: serializeState(st), moves: [], is_public: isPublic,
+        cho_lines: myLines(), cho_skin: mySkin(), turn: 'cho', board_state: boardState, moves: [], is_public: isPublic,
       });
       return row;
     } catch (e) { if (e.status === 409 || /duplicate|unique/i.test(e.message || '')) continue; throw e; }
@@ -2492,7 +3514,7 @@ async function tryJoinRoom(room) {
   // 매칭 성사 직후 = play 전 10초 포진 선택 단계. 양쪽 확정/자동 확정 후 실제 보드로 확정된다.
   const bs = {
     ...serializeState(st),
-    setupPhase: { active: true, cho: false, han: false, deadline: Date.now() + SETUP_SECONDS * 1000 },
+    setupPhase: { active: true, cho: false, han: false, deadline: Date.now() + SETUP_SECONDS * 1000, tCho: st.timerSec, tHan: null },
   };
   const patch = {
     han_id: uid, han_nick: S.profile.nickname, han_rank: rankName(S.rank.level), han_avatar: effectiveAvatar(),
@@ -2521,20 +3543,202 @@ function consumeStarForGame() {
   return ok;
 }
 
-async function createRoomAndWait(isPublic) {
+// ── 방 비밀번호 (board_state.roomPass = "salt$sha256hex") ──────────────
+//  Supabase janggi_rooms 에는 비밀번호 컬럼이 없고 anon 키로는 DDL 변경이 불가라,
+//  기존 board_state(jsonb)의 여분 키에 해시를 저장한다. serializeState/deserializeState 가
+//  여분 키를 무시하므로 대국·관전·봇 폴백·재대국·빠른 매칭 로직은 그대로 동작한다.
+function normalizeRoomPass(v) { return String(v || '').trim().toLowerCase(); }
+function roomPassRuleError(p) {
+  const v = normalizeRoomPass(p);
+  if (!v) return '';
+  if (!/^[a-z0-9]{4,8}$/.test(v)) return '비밀번호는 숫자·영문 4~8자로 정해 주세요';
+  return '';
+}
+function roomPassMeta(room) {
+  const bs = room && room.board_state;
+  const raw = bs && typeof bs.roomPass === 'string' ? bs.roomPass : '';
+  const i = raw.indexOf('$');
+  if (i <= 0) return null;
+  return { salt: raw.slice(0, i), hash: raw.slice(i + 1) };
+}
+function roomHasPassword(room) { return !!roomPassMeta(room); }
+async function hashRoomPass(pass, salt) {
+  const text = `tapgol-janggi:${salt}:${normalizeRoomPass(pass)}`;
+  try {
+    if (window.crypto && crypto.subtle && crypto.subtle.digest) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch { /* 비보안 컨텍스트 → 아래 간이 해시 */ }
+  let h1 = 0x811c9dc5 >>> 0, h2 = 0x01000193 >>> 0;
+  for (let i = 0; i < text.length; i++) { h1 = Math.imul(h1 ^ text.charCodeAt(i), 0x01000193) >>> 0; h2 = (Math.imul(h2, 31) + text.charCodeAt(i) * (i + 7)) >>> 0; }
+  return 'f' + h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+}
+async function makeRoomPassMeta(pass) {
+  const salt = randomId().slice(0, 8);
+  const hash = await hashRoomPass(pass, salt);
+  return `${salt}$${hash}`;
+}
+async function verifyRoomPass(room, input) {
+  const meta = roomPassMeta(room);
+  if (!meta) return true;
+  return (await hashRoomPass(input, meta.salt)) === meta.hash;
+}
+
+/** 방 만들기 팝업 — 비밀번호(선택 4~8자)·공개방 토글 → 완료 시 방장은 바로 대기실로 입장 */
+function openCreateRoomModal() {
+  if (S.waiting) return;
+  ensureNickname();
+  if (!ensureStarForMatch()) return;
+  openModal(`<div class="modal-card room-create-card" id="modal-room-create">
+    <button class="modal-close" id="rc-close">✕</button>
+    <h3 class="modal-title">🏠 방 만들기</h3>
+    <p class="modal-sub">친구와 1:1로 붙을 방을 만들어요.<br>완료하면 방장으로 바로 대기실에 입장합니다.</p>
+    <div class="cv-field"><label>🔒 방 비밀번호 <span>숫자·영문 4~8자 (선택)</span></label>
+      <input id="room-pass-input" maxlength="8" placeholder="비워두면 비밀번호 없이 입장" autocomplete="off" autocapitalize="off" spellcheck="false" />
+    </div>
+    <div class="rc-msg" id="room-pass-msg">비워두면 방 코드만 아는 사람이 바로 입장할 수 있어요.</div>
+    <div class="modal-timer-cap">⏱ 턴 시간 <small>방장이 제안하면 친구가 수락하거나 다시 제안해 합의해요</small></div>
+    ${timerChipsHTML(myTimerSec(), 'data-modal-timer="room" id="room-timer-chips"')}
+    <label class="rc-public-toggle" for="room-public-toggle"><input type="checkbox" id="room-public-toggle" /><span>🌐 공개방으로 만들기 <small>빠른 매칭 상대에게도 보여요 (비밀번호 없음)</small></span></label>
+    <div class="btn-row"><button class="btn" id="rc-cancel">취소</button><button class="btn primary" id="rc-submit">완료 (방 만들기)</button></div>
+  </div>`);
+  const msg = $('room-pass-msg'), input = $('room-pass-input'), pub = $('room-public-toggle'), submit = $('rc-submit');
+  bindModalTimerChips($('modal-room-create'));
+  const setMsg = (t, bad = false) => { msg.textContent = t; msg.classList.toggle('bad', bad); msg.classList.toggle('ok', !bad); };
+  const baseMsg = '비워두면 방 코드만 아는 사람이 바로 입장할 수 있어요.';
+  const syncPub = () => {
+    if (pub.checked) { input.value = ''; input.disabled = true; input.placeholder = '공개방은 비밀번호를 쓰지 않아요'; setMsg('🌐 공개방 — 빠른 매칭 중인 상대가 바로 들어올 수 있어요'); }
+    else { input.disabled = false; input.placeholder = '비워두면 비밀번호 없이 입장'; setMsg(baseMsg); }
+  };
+  pub.onchange = () => { Audio.playSelect(); syncPub(); };
+  $('rc-close').onclick = closeModal; $('rc-cancel').onclick = closeModal;
+  input.addEventListener('input', () => { if (input.classList.contains('bad')) { input.classList.remove('bad'); setMsg(baseMsg); } });
+  let busy = false;
+  const submitCreate = async () => {
+    if (busy) return;
+    const isPublic = pub.checked;
+    const pass = isPublic ? '' : input.value.trim();
+    if (!isPublic && pass) {
+      const err = roomPassRuleError(pass);
+      if (err) { input.classList.add('bad'); setMsg('⚠️ ' + err, true); try { input.focus(); } catch { /* ignore */ } return; }
+    }
+    busy = true; submit.disabled = true; submit.textContent = '방 만드는 중…'; $('rc-cancel').disabled = true;
+    try {
+      const row = await createPublicRoomWithRetry(isPublic, pass);
+      busy = false;
+      closeModal();
+      showWaiting(row, isPublic, pass);
+    } catch (e) {
+      busy = false; submit.disabled = false; submit.textContent = '완료 (방 만들기)'; $('rc-cancel').disabled = false;
+      setMsg('⚠️ 방을 만들지 못했어요: ' + (e.message || e), true);
+    }
+  };
+  submit.onclick = submitCreate;
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitCreate(); });
+  setTimeout(() => { if (!pub.checked) { try { input.focus(); } catch { /* ignore */ } } }, 60);
+}
+
+/** 비밀번호가 걸린 방에 참가할 때 — 일치할 때만 입장 */
+function openRoomPassModal(room) {
+  openModal(`<div class="modal-card room-pass-card" id="modal-room-pass">
+    <button class="modal-close" id="rp-close">✕</button>
+    <h3 class="modal-title">🔒 비밀번호가 필요한 방</h3>
+    <p class="modal-sub">방 코드 <b>${esc(room.room_code)}</b> · 방장 <b>${esc(room.cho_nick || '')}</b></p>
+    <div class="cv-field"><label>방 비밀번호 <span>4~8자</span></label><input id="room-pass-join" maxlength="8" placeholder="비밀번호 입력" autocomplete="off" autocapitalize="off" spellcheck="false" /></div>
+    <div class="nick-msg" id="room-pass-join-msg"></div>
+    <div class="btn-row"><button class="btn" id="rp-cancel">취소</button><button class="btn primary" id="rp-join">입장</button></div>
+  </div>`);
+  const input = $('room-pass-join'), errEl = $('room-pass-join-msg'), btn = $('rp-join');
+  const showErr = (m) => { errEl.textContent = m; errEl.classList.add('bad'); errEl.classList.remove('ok'); input.classList.add('bad'); try { input.focus(); input.select(); } catch { /* ignore */ } };
+  $('rp-close').onclick = closeModal; $('rp-cancel').onclick = closeModal;
+  input.addEventListener('input', () => { input.classList.remove('bad'); errEl.textContent = ''; errEl.classList.remove('bad'); });
+  let busy = false;
+  const attempt = async () => {
+    if (busy) return;
+    const val = input.value.trim();
+    if (!val) { showErr('비밀번호를 입력해 주세요'); return; }
+    busy = true; btn.disabled = true; btn.textContent = '확인 중…';
+    const ok = await verifyRoomPass(room, val);
+    if (!ok) { busy = false; btn.disabled = false; btn.textContent = '입장'; showErr('비밀번호가 맞지 않아요. 다시 입력해 주세요'); return; }
+    let cur = room;
+    try { cur = (await getRoomByCode(room.room_code)) || room; } catch { /* ignore */ }
+    if (cur.status === 'finished') { closeModal(); setLobbyStatus('이미 종료된 방이에요'); return; }
+    if (cur.status === 'playing') { closeModal(); setLobbyStatus('이미 대국이 시작된 방이에요'); return; }
+    const joined = await tryJoinRoom(cur);
+    busy = false; btn.disabled = false; btn.textContent = '입장';
+    if (!joined) { closeModal(); setLobbyStatus('다른 분이 먼저 입장했어요. 새 방을 만들어 보세요'); return; }
+    closeModal(); setLobbyStatus('');
+    startOnlineFromRoom(joined, 'han');
+  };
+  btn.onclick = attempt;
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') attempt(); });
+  setTimeout(() => { try { input.focus(); } catch { /* ignore */ } }, 60);
+}
+
+async function createRoomAndWait(opts = {}) {
+  const isPublic = typeof opts === 'boolean' ? opts : !!opts.isPublic;
+  const password = (opts && opts.password) || '';
   if (S.waiting) return;
   if (!ensureStarForMatch()) return;
   try {
-    const row = await createPublicRoomWithRetry(isPublic);
-    showWaiting(row, isPublic);
+    const row = await createPublicRoomWithRetry(isPublic, password);
+    showWaiting(row, isPublic, password);
   } catch (e) { setLobbyStatus('방을 만들지 못했어요: ' + (e.message || e)); }
 }
 
-function showWaiting(row, isPublic) {
-  S.waiting = { room: row, isPublic, poll: null, botTimer: null };
+/** 대기실 미니 장기판 — 실제 초기 배치를 그대로 보여 준다 (양쪽 포진은 매칭 후 선택) */
+function renderWaitingBoard(pick) {
+  const host = $('waiting-board'); if (!host) return;
+  const choPick = SETUPS.includes(pick) ? pick : defaultSetupPick();
+  const st = createInitialState(choPick, '마상마상');
+  const parts = [];
+  for (let i = 0; i < W * H; i++) {
+    const p = st.board[i]; if (!p) continue;
+    const [x, y] = xy(i);
+    parts.push(`<div class="piece ${p.s} ${p.t}" style="--x:${x};--y:${y}"><div class="disc"><span class="ch">${esc(pieceChar(p))}</span></div></div>`);
+  }
+  host.innerHTML = `<svg class="board-svg" viewBox="0 0 900 1000" preserveAspectRatio="none">${boardSVGMarkup()}</svg><div class="layer">${parts.join('')}</div>`;
+  const apply = () => { const w = host.clientWidth; if (w) host.style.setProperty('--cell', (w / 9) + 'px'); };
+  apply(); requestAnimationFrame(apply);
+}
+
+function showWaiting(row, isPublic, password = '', opts = {}) {
+  S.waiting = { room: row, isPublic, password: password || '', poll: null, botTimer: null, quick: !!opts.quick };
+  guardEnter('waiting');
+  clearLocalSession();
+  // 진행 세션 저장 — 새로고침·앱 재실행 시 방장 대기실로 바로 복귀
+  lsSet(SESSION_KEY, JSON.stringify({
+    v: 1, mode: 'waiting', roomId: row.id, roomCode: row.room_code, role: 'host', isBot: false,
+    isPublic: !!isPublic, quick: !!opts.quick, password: isPublic ? '' : (password || ''),
+    myNick: S.profile.nickname || '', leaveCount: 0, leftAt: null, savedAt: Date.now(),
+  }));
   $('waiting-panel').classList.remove('hidden');
   $('waiting-code').textContent = row.room_code;
-  $('waiting-sub').textContent = isPublic ? '6초 동안 상대를 기다립니다…' : '방 코드나 초대 링크를 알려 주면 상대가 입장합니다';
+  // 방장(나) 자리
+  const meAv = row.cho_avatar || effectiveAvatar();
+  const seatMe = $('waiting-seat-me');
+  if (seatMe) {
+    seatMe.innerHTML = `<div class="avatar-frame ${characterById(meAv).hidden && isUnlocked(meAv) ? 'aura' : ''}">${avatarImg(meAv, { alt: '' })}</div>${'<div class="seat-info"><b class="seat-nick" id="waiting-me-nick"></b><span class="seat-meta"><em class="seat-role">방장 · 초 楚</em><i id="waiting-me-rank"></i></span></div>'}`;
+    $('waiting-me-nick').textContent = row.cho_nick || S.profile.nickname || '방장';
+    $('waiting-me-rank').textContent = row.cho_rank || rankName(S.rank.level);
+  }
+  // 비밀번호 표시 (설정한 경우 탭해서 복사)
+  const passRow = $('waiting-pass-row');
+  if (passRow) {
+    if (password) {
+      passRow.innerHTML = `<button class="waiting-pass-chip locked" id="waiting-pass-copy" title="탭해서 비밀번호 복사"><span class="wp-ico">🔒</span><span class="wp-label">비밀번호</span><b id="waiting-pass">${esc(password)}</b><span class="wp-copy">탭해서 복사</span></button>`;
+      $('waiting-pass-copy').onclick = async () => { const ok = await copyText(password); toast(ok ? `🔒 비밀번호를 복사했어요: ${password}` : `🔒 비밀번호: ${password}`); };
+    } else if (isPublic) {
+      passRow.innerHTML = `<div class="waiting-pass-chip open"><span class="wp-ico">🌐</span><span class="wp-label">공개방</span><b>비밀번호 없음</b></div>`;
+    } else {
+      passRow.innerHTML = `<div class="waiting-pass-chip open"><span class="wp-ico">🔓</span><span class="wp-label">비밀번호 없음</span><b>코드만 알면 입장</b></div>`;
+    }
+  }
+  const kicker = $('waiting-kicker'); if (kicker) kicker.textContent = isPublic ? '⚡ 빠른 매칭 · 상대 찾는 중' : '🏠 방 대기실 · 방장으로 입장';
+  $('waiting-sub').textContent = isPublic ? '6초 동안 상대를 기다립니다… 없으면 AI와 바로 매칭돼요' : '방 코드나 초대 링크를 알려 주면 상대가 입장합니다';
+  const oppSeat = $('waiting-seat-opp'); if (oppSeat) oppSeat.classList.add('empty');
+  renderWaitingBoard(row.cho_setup);
   updateInviteLinks(); setLobbyStatus('');
   S.waiting.poll = setInterval(async () => {
     if (!S.waiting) return;
@@ -2543,10 +3747,15 @@ function showWaiting(row, isPublic) {
       if (!cur) return;
       if (cur.status === 'playing' && cur.han_id) {
         const room = cur; stopWaiting();
-        maybeAd(() => startOnlineFromRoom(room, 'cho'));
+        startOnlineFromRoom(room, 'cho');
       } else if (cur.status === 'finished') {
-        stopWaiting(); $('waiting-panel').classList.add('hidden');
+        stopWaiting();
+        clearActiveSession();
+        guardLeave();
         setLobbyStatus('방이 종료되었어요. 다시 시도해 주세요');
+      } else if (cur.status === 'waiting') {
+        const sess = getActiveSession();
+        if (sess && sess.mode === 'waiting' && Date.now() - (Number(sess.savedAt) || 0) > 30000) { sess.savedAt = Date.now(); lsSet(SESSION_KEY, JSON.stringify(sess)); }
       }
     } catch (e) { /* ignore */ }
   }, 1200);
@@ -2563,8 +3772,32 @@ async function cancelWait() {
   if (!S.waiting) return;
   const room = S.waiting.room;
   stopWaiting();
+  clearActiveSession();
+  guardLeave();
   try { await expireRoom(room.id); } catch (e) { /* ignore */ }
   setLobbyStatus('대기를 취소했어요');
+}
+
+/** 공개방 6초 대기 후 사람이 없으면 봇 폴백 — 빠른 매칭·복귀 모두 같은 팜웨어 사용 */
+function armBotFallback(row) {
+  if (!S.waiting || S.waiting.room.id !== row.id) return;
+  clearTimeout(S.waiting.botTimer);
+  S.waiting.botTimer = setTimeout(async () => {
+    if (!S.waiting || S.waiting.room.id !== row.id) return;
+    const waitRef = S.waiting;
+    try {
+      const cur = await getRoomById(row.id);
+      if (!S.waiting || S.waiting !== waitRef) return;
+      if (cur && cur.status === 'waiting') {
+        stopWaiting();
+        try { await expireRoom(row.id); } catch (e) { /* ignore */ }
+        toast('상대를 찾았어요! 대국을 시작합니다');
+        startBotGame(row);
+      }
+    } catch (e) {
+      if (S.waiting === waitRef) { stopWaiting(); startBotGame(row); }
+    }
+  }, 6000);
 }
 
 async function quickMatch() {
@@ -2577,31 +3810,17 @@ async function quickMatch() {
     const now = Date.now();
     for (const r of rooms || []) {
       if (r.cho_id === getUid()) continue;
+      if (roomHasPassword(r)) continue;
       if (isBlockedId(r.cho_id, r.cho_nick)) continue;
       const created = r.created_at ? new Date(r.created_at).getTime() : now;
       if (now - created > 10 * 60 * 1000) { expireRoom(r.id); continue; }
       const joined = await tryJoinRoom(r);
-      if (joined) { setLobbyStatus(''); maybeAd(() => startOnlineFromRoom(joined, 'han')); return; }
+      if (joined) { setLobbyStatus(''); startOnlineFromRoom(joined, 'han'); return; }
     }
     // 실사용자 없음 → 공개 방 생성 후 약 6초 대기, 이후 사람 같은 AI로 폴백
     const row = await createPublicRoomWithRetry(true);
-    showWaiting(row, true);
-    S.waiting.botTimer = setTimeout(async () => {
-      if (!S.waiting || S.waiting.room.id !== row.id) return;
-      const waitRef = S.waiting;
-      try {
-        const cur = await getRoomById(row.id);
-        if (!S.waiting || S.waiting !== waitRef) return;
-        if (cur && cur.status === 'waiting') {
-          stopWaiting();
-          try { await expireRoom(row.id); } catch (e) { /* ignore */ }
-          toast('상대를 찾았어요! 대국을 시작합니다');
-          startBotGame(row);
-        }
-      } catch (e) {
-        if (S.waiting === waitRef) { stopWaiting(); startBotGame(row); }
-      }
-    }, 6000);
+    showWaiting(row, true, '', { quick: true });
+    armBotFallback(row);
   } catch (e) {
     setLobbyStatus('매칭 중 문제가 생겼어요: ' + (e.message || e));
   }
@@ -2622,15 +3841,17 @@ async function joinByCode(codeArg) {
     if (isBlockedId(room.cho_id, room.cho_nick)) { setLobbyStatus('차단한 상대의 방이에요'); return; }
     if (room.status === 'finished') { setLobbyStatus('이미 종료된 방이에요'); return; }
     if (room.status === 'playing') { setLobbyStatus('이미 대국이 시작된 방이에요'); return; }
+    if (roomHasPassword(room)) { setLobbyStatus(''); openRoomPassModal(room); return; }
     const joined = await tryJoinRoom(room);
     if (!joined) { setLobbyStatus('다른 분이 먼저 입장했어요. 새 방을 만들어 보세요'); return; }
     setLobbyStatus('');
-    maybeAd(() => startOnlineFromRoom(joined, 'han'));
+    startOnlineFromRoom(joined, 'han');
   } catch (e) { setLobbyStatus('입장에 실패했어요: ' + (e.message || e)); }
 }
 
-function startOnlineFromRoom(room, mySide) {
-  consumeStarForGame(); // 온라인 1:1 대전 1판 → 별 1개 차감
+function startOnlineFromRoom(room, mySide, opts = {}) {
+  if (!opts.resume) consumeStarForGame(); // 온라인 1:1 대전 1판 → 별 1개 차감 (복귀 시 중복 차감 없음)
+  clearLocalSession();
   const st = deserializeState(room.board_state, room.turn || 'cho');
   const players = {
     cho: { id: room.cho_id, nick: room.cho_nick || '초', rank: room.cho_rank || '18급', avatar: room.cho_avatar || 'kim_yeonggam', lines: room.cho_lines || null, skin: room.cho_skin || 'wood' },
@@ -2649,22 +3870,42 @@ function startOnlineFromRoom(room, mySide) {
         pick: SETUPS.includes(room[myCol]) ? room[myCol] : defaultSetupPick(),
         oppPick: SETUPS.includes(room[oppCol]) ? room[oppCol] : '마상마상',
         deadline: typeof spg.deadline === 'number' ? spg.deadline : Date.now() + SETUP_SECONDS * 1000,
+        timerSec: isTimerOpt(bs.timerSec) ? bs.timerSec : 45,
+        tCho: isTimerOpt(spg.tCho) ? spg.tCho : null,
+        tHan: isTimerOpt(spg.tHan) ? spg.tHan : null,
       },
     });
     loadRoomMessages(room.id);
     startOnlineSync(room);
     renderLobbyMe();
+    saveOnlineSessionFromRoom(room, mySide, opts);
     return;
   }
   beginGame({ mode: 'online', mySide, state: st, players, room });
   loadRoomMessages(room.id);
   startOnlineSync(room);
+  saveOnlineSessionFromRoom(room, mySide, opts);
   const status = getStatus(st);
   if (status.over || room.status === 'finished') {
     const o = status.over ? resolveOutcome(status, st) : { winner: room.winner ?? null, reason: room.end_reason || 'finished' };
     finishGame(o.winner, o.reason, { delay: 300 });
   }
   renderLobbyMe();
+}
+/** 온라인 대국 시작/복귀 시 세션 저장 — 복귀(resume)면 이탈 카운트·leftAt을 승계, 새 판이면 리셋 */
+function saveOnlineSessionFromRoom(room, mySide, opts = {}) {
+  const prev = getActiveSession();
+  const keep = (opts.resume && prev && prev.mode === 'online' && prev.roomId === room.id) ? prev : null;
+  const lv = leaveStateFromRoom(room);
+  const myCount = Math.max(lv.count[mySide] || 0, keep ? (Number(keep.leaveCount) || 0) : 0);
+  writeSessionSnapshot({
+    mode: 'online', isBot: false, roomId: room.id, roomCode: room.room_code || null, mySide,
+    role: room.cho_id === getUid() ? 'host' : 'guest',
+    leaveCount: myCount,
+    leftAt: keep ? (keep.leftAt || null) : null,
+    lastLeaveAt: keep ? (Number(keep.lastLeaveAt) || 0) : 0,
+    pendingLeave: false,
+  });
 }
 
 async function onlineRematch() {
@@ -2677,8 +3918,8 @@ async function onlineRematch() {
   const st = createInitialState(newChoSetup, newHanSetup); st.gameId = newGameId;
   st.timerSec = room.board_state && typeof room.board_state.timerSec === 'number' ? room.board_state.timerSec : myTimerSec();
   st.timeouts = { cho: 0, han: 0 };
-  // 재대국도 진영 스왑 후 다시 포진 선택 단계를 거친다 (10초 자동 확정)
-  const bs = { ...serializeState(st), setupPhase: { active: true, cho: false, han: false, deadline: Date.now() + SETUP_SECONDS * 1000 } };
+  // 재대국도 진영 스왑 후 다시 포진 선택 단계를 거친다 (10초 자동 확정 · 턴 시간은 다시 합의)
+  const bs = { ...serializeState(st), setupPhase: { active: true, cho: false, han: false, deadline: Date.now() + SETUP_SECONDS * 1000, tCho: st.timerSec, tHan: null } };
   const patch = {
     cho_id: room.han_id, cho_nick: room.han_nick, cho_rank: room.han_rank, cho_avatar: room.han_avatar, cho_setup: newChoSetup, cho_lines: room.han_lines, cho_skin: room.han_skin,
     han_id: room.cho_id, han_nick: room.cho_nick, han_rank: room.cho_rank, han_avatar: room.cho_avatar, han_setup: newHanSetup, han_lines: room.cho_lines, han_skin: room.cho_skin,
@@ -2728,6 +3969,8 @@ function toggleChatPanel(force) {
   $('chat-toggle').classList.toggle('open', open);
   S.chat.open = open;
   if (open) { S.chat.unread = 0; updateChatBadge(); renderChat(); scrollChatBottom(); }
+  fitBoard();
+  requestAnimationFrame(fitBoard);
 }
 
 function scrollChatBottom() { const el = $('chat-messages'); if (el) el.scrollTop = el.scrollHeight; }
@@ -2896,8 +4139,8 @@ function openHunsuModal() {
     </div>
   </div>`);
   $('mh-close').onclick = closeModal; $('mh-cancel').onclick = closeModal;
-  $('mh-buy5').onclick = () => toast('Google Play 결제는 연동 예정이에요 (훈수 5회 ₩1,100)');
-  $('mh-buy25').onclick = () => toast('Google Play 결제는 연동 예정이에요 (훈수 25회 ₩3,900)');
+  $('mh-buy5').onclick = () => { if (__nativeBuy('hunsu:5', '훈수 5회')) return; toast('Google Play 결제는 연동 예정이에요 (훈수 5회 ₩1,100)'); };
+  $('mh-buy25').onclick = () => { if (__nativeBuy('hunsu:25', '훈수 25회')) return; toast('Google Play 결제는 연동 예정이에요 (훈수 25회 ₩3,900)'); };
   $('mh-send').onclick = () => sendHunsu($('hunsu-input').value);
   $('hunsu-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendHunsu($('hunsu-input').value); });
 }
@@ -3045,6 +4288,7 @@ function handleSpectateRoom(room) {
 function goLobbyFromSpec() {
   stopOnlineSync(); stopTimer(); closeModal();
   S.game = null;
+  guardLeave();
   goLobby();
 }
 
@@ -3068,6 +4312,8 @@ function reasonLabel(reason, winner, g) {
     resign: '기권으로 대국이 끝났습니다', score_cho: '점수 판정 (초 우세)', score_han: '점수 판정 (한 우세)',
     draw: '점수 동률 — 무승부', draw_pass: '한수 쉼 무승부', bigjang: '빅장(궁 대치) — 무승부',
     finished: '대국이 종료되었습니다', expired: '방이 만료되었습니다', timeout: '시간 초과 — 시간패!',
+    leave3: (g && g.mySide) ? (winner === g.mySide ? '상대 이탈 3회로 승리했어요!' : '이탈 3회로 패배했어요') : '이탈 3회로 대국이 끝났습니다',
+    leave40: (g && g.mySide) ? (winner === g.mySide ? '상대 40초 미복귀로 승리했어요!' : '40초 안에 복귀하지 않아 패배했어요') : '40초 미복귀로 대국이 끝났습니다',
   };
   return map[reason] || '대국이 끝났습니다';
 }
@@ -3075,6 +4321,9 @@ function reasonLabel(reason, winner, g) {
 function finishGame(winner, reason, opts = {}) {
   const g = S.game; if (!g || g.over) return;
   g.over = true; g.winner = winner; g.reason = reason;
+  // 대국 정상 종료·기권·이탈 판정 즉시 진행 세션 삭제 + 이탈 배너 정리
+  stopOppLeaveWatch(); hideLeaveBanner();
+  clearActiveSession(); clearLocalSession();
   stopTimer(); clearSelection(); S.hint = null; S.landed = null;
   renderAll();
   const sc = calcScore(g.state.board);
@@ -3209,15 +4458,17 @@ function showResultModal({ outcome, winner, reason, sc, rankRes }) {
   });
 
   $('btn-again').onclick = () => { closeModal(); doRematch(); };
-  $('btn-lobby').onclick = () => { closeModal(); goHome(); };
+  // 결과 모달이 닫힌 뒤 로비(홈)로 돌아온 바로 그 시점에만 전면광고를 띄운다(Google Play Better Ads 안전 위치).
+  $('btn-lobby').onclick = () => { const finished = S.game; closeModal(); goHome(); maybeResultAd(finished); };
 }
 
 function doRematch() {
   const g = S.game; if (!g) return;
-  if (g.mode === 'online') { if (!ensureStarForMatch()) return; maybeAd(() => onlineRematch()); return; }
-  if (g.mode === 'ai') { const lv = g.level; maybeAdAI(() => startAI(lv)); return; }
-  if (g.mode === 'local') { maybeAd(() => startLocal()); return; }
-  if (g.mode === 'bot') { const room = g.room; if (!ensureStarForMatch()) return; maybeAd(() => startBotGame(room)); return; }
+  // 다시 하기 → 다음 판은 광고 없이 바로 시작 (버튼 클릭 직후 · 게임 시작 전 광고 금지)
+  if (g.mode === 'online') { if (!ensureStarForMatch()) return; onlineRematch(); return; }
+  if (g.mode === 'ai') { startAI(g.level); return; }
+  if (g.mode === 'local') { startLocal(); return; }
+  if (g.mode === 'bot') { const room = g.room; if (!ensureStarForMatch()) return; startBotGame(room); return; }
 }
 
 function fireConfetti() {
@@ -3236,6 +4487,12 @@ function fireConfetti() {
   }
 }
 
+// ══════════════════════════ 전면 광고 (Google Play Better Ads 안전 위치) ══════════════════════════
+// 정책: 버튼 클릭 직후 · 게임(콘텐츠) 시작 전 · 앱 실행 직후 · 대국 중에는 전면광고를 절대 띄우지 않는다.
+// 오직 '대국 종료 → 결과 모달이 닫힌 뒤 로비(홈)로 돌아온 직후' 한 번만 노출한다.
+const AD_LAST_AT_KEY = 'janggi_last_ad_at';      // 마지막 전면광고 노출 시각(ms) — 최소 간격 90초
+const AD_MIN_INTERVAL_MS = 90 * 1000;
+
 // ── [android-native] Capacitor AdMob + Google Play Billing 브리지 연결 (www/native/native-bridge.js) ──
 // 일반 웹(dist/·surge)에서는 window.__TAPGOL_NATIVE__ 가 없어 모든 헬퍼가 기존 동작으로 폴백합니다.
 function __nativeAdsApi() { return (typeof window !== 'undefined' && window.__TAPGOL_NATIVE_ADS__) ? window.__TAPGOL_NATIVE_ADS__ : null; }
@@ -3251,34 +4508,52 @@ function __nativeBuy(key, label) {
   return true;
 }
 
-// ══════════════════════════ 전면 광고 ══════════════════════════
 function adFreeActive() { return isAdFree() || lsGet(VIP_KEY) === '1'; }
 
-/** AI 연습전 전면 광고: 2판 종료마다 1번 — 1판째 면제, 2판째 표시, 3판째 면제, 4판째 표시…
- *  (종료 판 수 기준: aiGamesFinished=1 → 면제, 2 → 표시, 3 → 면제, 4 → 표시) */
-function aiAdDue() {
-  if (adFreeActive()) return false;
-  return S.aiGamesFinished >= 2 && S.aiGamesFinished % 2 === 0;
-}
-function maybeAdAI(next) {
-  if (!aiAdDue()) { next(); return; }
-  showAdOverlay(next);
+/** 결과 모달이 닫힌 뒤 로비 복귀 시점의 전면광고 빈도 판정
+ *  · AI 연습전: AI 대국 2판 종료마다 1회 (1판째 면제 · 2판째 표시 · 3판째 면제 · 4판째 표시 …)
+ *  · 그 외(온라인·로컬·봇): AI 연습전을 제외한 대국 2판 종료마다 1회
+ *  · 최소 간격 90초 · 같은 완료 판에서 두 번 노출 금지 · 광고 제거/VIP 보유 시 0회 */
+function resultAdDue(g) {
+  if (adFreeActive() || !g || !g.over) return false;
+  if (S.adShownForGame != null && S.adShownForGame === S.gamesFinished) return false;
+  const aiGames = S.aiGamesFinished;
+  const otherGames = Math.max(0, S.gamesFinished - aiGames);
+  const due = g.mode === 'ai'
+    ? (aiGames >= 2 && aiGames % 2 === 0)
+    : (otherGames >= 2 && otherGames % 2 === 0);
+  if (!due) return false;
+  const last = parseInt(lsGet(AD_LAST_AT_KEY, '0') || '0', 10) || 0;
+  if (Date.now() - last < AD_MIN_INTERVAL_MS) return false;
+  return true;
 }
 
-function maybeAd(next) {
-  if (isAdFree() || S.gamesFinished < 2) { next(); return; }
-  showAdOverlay(next);
+/** 결과 모달이 닫히고 로비(홈)로 돌아왔을 때 호출 — 이때만 전면광고를 띄운다. */
+function maybeResultAd(finishedGame) {
+  if (!resultAdDue(finishedGame)) return false;
+  S.adShownForGame = S.gamesFinished;
+  lsSet(AD_LAST_AT_KEY, String(Date.now()));
+  showAdOverlay();
+  return true;
 }
 
-function showAdOverlay(onDone) {
+function closeAdOverlay() {
+  const el = $('ad-overlay');
+  if (el) el.remove();
+}
+
+function showAdOverlay() {
   const __na = __nativeAdsApi();
   if (__na && typeof __na.showInterstitial === 'function' && !window.__tapgolAdFallback) {
     window.__tapgolAdFallback = true;
     Promise.resolve(__na.showInterstitial()).then((r) => {
+      if (r && r.shown) { window.__tapgolAdFallback = false; return; }
+      showAdOverlay(); // 네이티브 광고 실패 → 기존 3초 오버레이로 폴백 (플래그 유지로 재진입 방지)
       window.__tapgolAdFallback = false;
-      if (r && r.shown) { onDone && onDone(); return; }
-      showAdOverlay(onDone); // 네이티브 광고 실패 → 기존 3초 오버레이로 폴백
-    }).catch(() => { window.__tapgolAdFallback = false; showAdOverlay(onDone); });
+    }).catch(() => {
+      showAdOverlay();
+      window.__tapgolAdFallback = false;
+    });
     return;
   }
   if ($('ad-overlay')) return;
@@ -3286,8 +4561,8 @@ function showAdOverlay(onDone) {
   el.id = 'ad-overlay';
   el.className = 'ad-overlay';
   el.innerHTML = `<div class="ad-box">
-    <div class="ad-label">광고 · 탑골 상점</div>
-    <div class="ad-art">🀄<br><b>탑골 장기왕</b><span>광고를 보고 계속 두세요!</span></div>
+    <div class="ad-label">AD · 탑골 상점</div>
+    <div class="ad-art">🀄<br><b>탑골 장기왕</b><span>잠시 뒤 홈에서 이어서 즐겨요!</span></div>
     <div class="ad-count" id="ad-count">3</div>
     <button class="btn primary ad-close" id="ad-close" disabled>광고 닫기</button>
     <button class="ghost-btn ad-remove" id="ad-remove">광고 제거하기 ₩5,900</button>
@@ -3301,14 +4576,14 @@ function showAdOverlay(onDone) {
       clearInterval(timer);
       numEl.textContent = '광고 종료';
       closeBtn.disabled = false;
-      closeBtn.textContent = '닫고 대국 시작 ▶';
+      closeBtn.textContent = '닫고 계속하기 ▸';
     } else numEl.textContent = String(remain);
   }, 1000);
   closeBtn.onclick = () => {
     if (closeBtn.disabled) return;
-    clearInterval(timer); el.remove(); onDone && onDone();
+    clearInterval(timer); el.remove();
   };
-  $('ad-remove').onclick = () => { openShopModal(); };
+  $('ad-remove').onclick = () => { clearInterval(timer); el.remove(); openShopModal(); };
 }
 
 // ══════════════════════════ 토스트 ══════════════════════════
@@ -3403,17 +4678,19 @@ function bindEvents() {
   $('btn-char-select').addEventListener('click', () => { Audio.playSelect(); openCharSelectModal(); });
   $('btn-home-sound').addEventListener('click', () => {
     const m = Audio.toggleMuted(); setVoiceEnabled(!m);
+    try { setBgmMuted(m); } catch (e) { /* ignore */ }
     if (m) { stopVoicePlayback(); try { window.speechSynthesis?.cancel?.(); } catch { /* ignore */ } }
     renderToolbar(); renderHome();
     toast(m ? '🔇 소리를 껐어요' : '🔊 소리를 켰어요');
   });
   $('btn-skins').addEventListener('click', () => { Audio.playSelect(); openSkinModal(); });
+  $('btn-rank').addEventListener('click', () => { Audio.playSelect(); openRankModal(); });
   $('btn-invite-share').addEventListener('click', shareInvite);
   $('btn-copy-link').addEventListener('click', copyInviteLink);
   $('btn-ai-practice').addEventListener('click', () => { Audio.playSelect(); openAiPracticeModal(); });
-  $('btn-local').addEventListener('click', () => { Audio.playSelect(); maybeAd(() => startLocal()); });
+  $('btn-local')?.addEventListener('click', () => { Audio.playSelect(); startLocal(); });
   $('btn-online-match').addEventListener('click', () => { Audio.playSelect(); withLockedNickname(() => { if (!ensureStarForMatch()) return; goLobby(); quickMatch(); }); });
-  $('btn-online-create').addEventListener('click', () => { Audio.playSelect(); withLockedNickname(() => { if (!ensureStarForMatch()) return; goLobby(); createRoomAndWait(false); }); });
+  $('btn-online-create').addEventListener('click', () => { Audio.playSelect(); withLockedNickname(() => { if (!ensureStarForMatch()) return; goLobby(); openCreateRoomModal(); }); });
   const goJoinFromHome = () => {
     const code = ($('home-join-code').value || '').trim().toUpperCase();
     withLockedNickname(() => { if (!ensureStarForMatch()) return; goLobby(); joinByCode(code); });
@@ -3429,7 +4706,7 @@ function bindEvents() {
   });
   $('lobby-back').addEventListener('click', () => goHome());
   $('btn-quick-match').addEventListener('click', () => { Audio.playSelect(); quickMatch(); });
-  $('btn-create-room').addEventListener('click', () => { Audio.playSelect(); createRoomAndWait(false); });
+  $('btn-create-room').addEventListener('click', () => { Audio.playSelect(); openCreateRoomModal(); });
   $('btn-join-code').addEventListener('click', () => { Audio.playSelect(); joinByCode(); });
   $('join-code-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinByCode(); });
   $('btn-cancel-wait').addEventListener('click', cancelWait);
@@ -3457,6 +4734,7 @@ function bindEvents() {
     else if (act === 'record') openRecordModal();
     else if (act === 'mute') {
       const m = Audio.toggleMuted(); setVoiceEnabled(!m);
+      try { setBgmMuted(m); } catch (e) { /* ignore */ }
       if (m) { stopVoicePlayback(); try { window.speechSynthesis?.cancel?.(); } catch { /* ignore */ } }
       renderToolbar(); toast(m ? '🔇 전체 음소거 (자막·이펙트는 그대로 나와요)' : '🔊 소리 켜짐');
     }
@@ -3473,6 +4751,13 @@ function bindEvents() {
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('modal-root').classList.contains('hidden') && !$('modal-result') && !$('ad-overlay')) closeModal(); });
   window.addEventListener('resize', () => { if (S.game) renderAll(); });
   document.addEventListener('pointerdown', () => { try { if (window.speechSynthesis) window.speechSynthesis.getVoices(); } catch { /* ignore */ } }, { once: true });
+  // 뒤로가기 방지 가드 + 앱 백그라운드/복귀(이탈 카운트·40초 카운트다운·BGM pause/resume)
+  window.addEventListener('popstate', onPopState);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') onAppHidden('visibility');
+    else onAppVisible();
+  });
+  window.addEventListener('pagehide', () => onAppHidden('pagehide'));
 }
 
 // ══════════════════════════ 초기화 ══════════════════════════
@@ -3482,6 +4767,20 @@ function initBoardSizing() {
   apply();
   if (window.ResizeObserver) new ResizeObserver(apply).observe(board);
   window.addEventListener('resize', apply);
+  // 대국 판 크기: 남은 영역(하단 안전 여백·채팅 펼침 포함)에 맞춰 9:10 비율 유지하며 자동 축소
+  const area = document.querySelector('.board-area');
+  if (area && window.ResizeObserver) new ResizeObserver(() => fitBoard()).observe(area);
+  window.addEventListener('resize', () => fitBoard());
+}
+
+function fitBoard() {
+  const area = document.querySelector('.board-area');
+  const frame = $('board-frame');
+  if (!area || !frame) return;
+  const aw = area.clientWidth, ah = area.clientHeight;
+  if (!aw || !ah) return;
+  const w = Math.max(200, Math.min(aw, ah * 0.9, 460));
+  frame.style.width = w + 'px';
 }
 
 function init() {
@@ -3490,6 +4789,7 @@ function init() {
   bindEvents();
   initBoardSizing();
   setVoiceEnabled(!Audio.isMuted());
+  try { setBgmMuted(Audio.isMuted()); setBgmHidden(document.visibilityState === 'hidden'); setBgmScene('home'); } catch (e) { /* ignore */ }
   const tm = $('tool-mute'); if (tm) tm.textContent = Audio.isMuted() ? '🔇 음소거' : '🔊 소리';
   loadVoiceManifest();
   renderHome();
@@ -3501,6 +4801,7 @@ function init() {
   const roomParam = (params.get('room') || '').trim().toUpperCase();
   const specParam = params.get('spectate') === '1';
   if (roomParam) setTimeout(() => handleInviteParam(roomParam, specParam), 60);
+  else setTimeout(() => { tryRestoreActiveSession(); }, 90); // 홈 진입 직후 진행 중 대국(온라인·대기실·봇·AI) 자동 복귀 검사
 
   // 테스트/향후 Google Play Billing 연동용 훅
   window.__TAPGOL__ = {
@@ -3538,14 +4839,30 @@ function init() {
         screen: S.screen, rank: S.rank, profile: S.profile, gamesFinished: S.gamesFinished,
         nicknameLocked: isNickLocked(), nickTickets: getNickTickets(), nick: S.nick,
         game: S.game ? { mode: S.game.mode, over: S.game.over, winner: S.game.winner, reason: S.game.reason, turn: S.game.state.turn, moves: S.game.moves.length, mySide: S.game.mySide, setupActive: !!(S.setupPhase && S.setupPhase.active), setup: S.game.state.setup || null } : null,
-        setup: S.setupPhase ? { active: S.setupPhase.active, mode: S.setupPhase.mode, mySide: S.setupPhase.mySide, pick: S.setupPhase.pick, oppPick: S.setupPhase.oppPick, confirmed: S.setupPhase.confirmed, oppConfirmed: S.setupPhase.oppConfirmed, deadline: S.setupPhase.deadline } : null,
+        setup: S.setupPhase ? { active: S.setupPhase.active, mode: S.setupPhase.mode, mySide: S.setupPhase.mySide, pick: S.setupPhase.pick, oppPick: S.setupPhase.oppPick, confirmed: S.setupPhase.confirmed, oppConfirmed: S.setupPhase.oppConfirmed, deadline: S.setupPhase.deadline, myTimer: S.setupPhase.myTimer, oppTimer: S.setupPhase.oppTimer, timerAgreed: setupTimerAgreed(S.setupPhase), timerSec: setupEffectiveTimer(S.setupPhase) } : null,
         chatCount: S.chat.messages.length, noChat: S.noChat, trialAvatar: S.trialAvatar,
+        waiting: S.waiting ? { code: S.waiting.room && S.waiting.room.room_code, isPublic: !!S.waiting.isPublic, hasPass: !!S.waiting.password } : null,
+        charLock: getCharLock(),
         stars: getStars(), starMax: STAR_MAX, starNextMs: msToNextStar(), coins: getCoins(),
         attendance: attendanceStatus(), aiGamesFinished: S.aiGamesFinished,
         quickChips: myQuickChips(), ceremony: getCeremonyState(),
+        session: (() => { const x = getActiveSession(); return x ? { mode: x.mode, roomId: x.roomId || null, roomCode: x.roomCode || null, mySide: x.mySide || null, isBot: !!x.isBot, leaveCount: Number(x.leaveCount) || 0, leftAt: x.leftAt || null, lastLeaveAt: Number(x.lastLeaveAt) || 0, savedAt: x.savedAt, quick: !!x.quick, pendingLeave: !!x.pendingLeave } : null; })(),
+        localSession: (() => { const x = getLocalSession(); return x ? { mode: x.mode, level: x.level, turn: x.turn, moves: (x.moves || []).length, remainMs: x.remainMs, savedAt: x.savedAt } : null; })(),
+        guard: { active: Guard.active, kind: Guard.kind },
+        leaveBanner: (() => { const el = $('leave-banner'); return el && el.classList.contains('show') ? el.textContent : null; })(),
+        oppLeaveWatch: leaveWatch ? { side: leaveWatch.side, leftAt: leaveWatch.leftAt, count: leaveWatch.count } : null,
+        bgm: (() => { try { return getBgmState(); } catch (e) { return null; } })(),
       };
     },
     skipCeremony,
+    startLocal,
+    resetAdCooldown() { lsSet(AD_LAST_AT_KEY, '0'); S.adShownForGame = null; },
+    // V13 테스트/디버그 훅 — 백그라운드 이탈·복귀·뒤로가기 시뮬레이션
+    simulateHidden(src = 'hook') { onAppHidden(src); return Date.now(); },
+    simulateVisible() { onAppVisible(); return Date.now(); },
+    backAttempt() { onBackAttempt(); return Date.now(); },
+    debugSetLeave(payload) { return debugSetLeave(payload || {}); },
+    clearLeaveDebounce() { leaveDebounceAt = 0; },
     S,
   };
 }
